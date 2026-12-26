@@ -315,6 +315,39 @@ index 887808d..bac2cef 100644
      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
      res.end(passwordChangePageHtml(resolveLoginNotice(queryOf(req).get("notice"))));
  }
+diff --git a/lib/host/shared/guard/guard.js b/lib/host/shared/guard/guard.js
+index 5c2a85b..a2316bb 100644
+--- a/lib/host/shared/guard/guard.js
++++ b/lib/host/shared/guard/guard.js
+@@ -52,6 +52,28 @@ export function guardHttp(gate, kind, handler, onAdmit, rebridgeHook) {
+             }
+             const rebridge = rebridgeDecision(rebridgeHook, req, kind, pathname);
+             if (rebridge !== undefined) {
++                if (rebridge.location === undefined) {
++                    const existing = typeof req.headers.cookie === "string" ? req.headers.cookie : "";
++                    const kept = existing
++                        .split(";")
++                        .map((part) => part.trim())
++                        .filter((part) => {
++                            if (part === "")
++                                return false;
++                            const eq = part.indexOf("=");
++                            return eq === -1 || part.slice(0, eq).trim() !== rebridge.cookieName;
++                        });
++                    req.headers.cookie = [rebridge.cookiePair, ...kept].join("; ");
++                    res.setHeader("cache-control", "no-store");
++                    const prev = res.getHeader("set-cookie");
++                    res.setHeader("set-cookie", prev === undefined
++                        ? rebridge.setCookie
++                        : Array.isArray(prev)
++                            ? [...prev, rebridge.setCookie]
++                            : [String(prev), rebridge.setCookie]);
++                    await handler(req, res);
++                    return;
++                }
+                 writeGuardReply(res, rebridgeReply(rebridge.location, rebridge.setCookie));
+                 return;
+             }
 diff --git a/lib/host/shared/guard/http.js b/lib/host/shared/guard/http.js
 index 30e1998..35c3189 100644
 --- a/lib/host/shared/guard/http.js
@@ -334,6 +367,78 @@ index 30e1998..35c3189 100644
  }
  /**
   * Location 消毒（§6）：只允许站内相对路径（`/` 开头、非 `//`、无反斜杠、无控制符）。
+diff --git a/lib/host/shared/guard/rebridge.js b/lib/host/shared/guard/rebridge.js
+index 87919ea..50b97d6 100644
+--- a/lib/host/shared/guard/rebridge.js
++++ b/lib/host/shared/guard/rebridge.js
+@@ -13,6 +13,16 @@ export function rebridgeDecision(rebridge, req, kind, pathname) {
+         const decision = rebridge(req, kind, pathname);
+         if (decision === undefined)
+             return undefined;
++        if (decision.location === undefined) {
++            return typeof decision.cookieName === "string" &&
++                decision.cookieName !== "" &&
++                typeof decision.cookiePair === "string" &&
++                decision.cookiePair !== "" &&
++                typeof decision.setCookie === "string" &&
++                decision.setCookie !== ""
++                ? decision
++                : undefined;
++        }
+         return isSafeLocation(decision.location) ? decision : undefined;
+     }
+     catch {
+diff --git a/lib/host/shared/guard/resource.js b/lib/host/shared/guard/resource.js
+index 2ce55a3..8a03e95 100644
+--- a/lib/host/shared/guard/resource.js
++++ b/lib/host/shared/guard/resource.js
+@@ -13,6 +13,21 @@ export function toGuardRequest(request) {
+     });
+     return { url: request.url, method: request.method, headers };
+ }
++/** 构造注入新宿主 cookie 的 Cookie 头：剔除同名旧值并前置新值，确保宿主首匹配读取新 cookie。 */
++function withInjectedCookie(existing, cookieName, cookiePair) {
++    if (existing === undefined || existing === "")
++        return cookiePair;
++    const kept = existing
++        .split(";")
++        .map((part) => part.trim())
++        .filter((part) => {
++            if (part === "")
++                return false;
++            const eq = part.indexOf("=");
++            return eq === -1 || part.slice(0, eq).trim() !== cookieName;
++        });
++    return [cookiePair, ...kept].join("; ");
++}
+ /**
+  * 给一条 resource 路由套守卫。已守卫（幂等）则原样返回。
+  *
+@@ -63,6 +78,24 @@ export function guardResource(gate, kind, resource, onAdmit, rebridgeHook) {
+             }
+             const rebridge = rebridgeDecision(rebridgeHook, req, kind, pathname);
+             if (rebridge !== undefined) {
++                if (rebridge.location === undefined) {
++                    const nextHeaders = new Headers(request.headers);
++                    nextHeaders.set("cookie", withInjectedCookie(nextHeaders.get("cookie") ?? undefined, rebridge.cookieName, rebridge.cookiePair));
++                    const forwarded = new Request(request.url, {
++                        method: request.method,
++                        headers: nextHeaders,
++                        signal: request.signal,
++                    });
++                    const response = await resource(forwarded, peer);
++                    const outHeaders = new Headers(response.headers);
++                    outHeaders.append("set-cookie", rebridge.setCookie);
++                    outHeaders.set("cache-control", "no-store");
++                    return new Response(response.body, {
++                        status: response.status,
++                        statusText: response.statusText,
++                        headers: outHeaders,
++                    });
++                }
+                 const reply = rebridgeReply(rebridge.location, rebridge.setCookie);
+                 if (request.method === "HEAD")
+                     reply.body = null;
 diff --git a/lib/host/shared/login-page/login-page-assets.js b/lib/host/shared/login-page/login-page-assets.js
 index 5515abf..bfae70c 100644
 --- a/lib/host/shared/login-page/login-page-assets.js
@@ -614,3 +719,192 @@ index df46864..901b1b2 100644
  <noscript><p class="error">${PASSKEY_ONLY_NOSCRIPT}</p></noscript>
  <p class="error" id="passkey-error" role="alert" hidden>${PASSKEY_ONLY_ERROR_TEXT}</p>
  <form id="passkey-form" method="post" action="${PASSKEY_LOGIN_PATH}" hidden>
+diff --git a/lib/launch-token-bridge.js b/lib/launch-token-bridge.js
+index f7fb4ff..8614fca 100644
+--- a/lib/launch-token-bridge.js
++++ b/lib/launch-token-bridge.js
+@@ -43,6 +43,11 @@ export function makeLaunchTokenBridge(ctx, log) {
+     let warnedInactive = false;
+     let warnedError = false;
+     return () => {
++        // 宿主暴露 authorizeIndex 时，首页放行钩子会进程内签发宿主 cookie，无需在登录后 302 到 /?token=
++        const connection = ctx.get("connection");
++        if (connection !== undefined && typeof connection.authorizeIndex === "function") {
++            return Promise.resolve(undefined);
++        }
+         const probe = probeLaunchToken(ctx);
+         if (probe.kind === "ok") {
+             return Promise.resolve(`/?token=${encodeURIComponent(probe.token)}`);
+diff --git a/lib/rebridge-wiring.js b/lib/rebridge-wiring.js
+index 09e4777..f13e3a1 100644
+--- a/lib/rebridge-wiring.js
++++ b/lib/rebridge-wiring.js
+@@ -48,7 +48,7 @@ const MARKER_VALUE = "1";
+ export function makeRebridge(ctx, config, log) {
+     let warnedInactive = false;
+     return (req, kind, pathname) => {
+-        if (!isRebridgeCandidate(req, kind, pathname))
++        if (!isIndexCandidate(req, kind, pathname))
+             return undefined;
+         const probe = connectionProbe(ctx);
+         if (probe === undefined) {
+@@ -58,7 +58,26 @@ export function makeRebridge(ctx, config, log) {
+             }
+             return undefined;
+         }
+-        if (hostRejection(probe, req) !== 401)
++        const hasTokenParam = carriesLaunchToken(req.url);
++        const rejection = hostRejection(probe, req);
++        if (rejection === undefined) {
++            // 宿主已认证但 URL 仍带 ?token=（如旧书签）：剥掉 query，保持地址栏干净。
++            return hasTokenParam ? { location: "/" } : undefined;
++        }
++        if (rejection !== 401)
++            return undefined;
++        // 优先进程内签发宿主 cookie：单跳 200 OK，不暴露 ?token=，也不依赖 Sec-Fetch-*。
++        const minted = mintHostCookie(ctx, probe, req.headers.host, config.cookieSecure);
++        if (minted !== undefined) {
++            if (hasTokenParam) {
++                log.info("host-cookie rebridge: minted host cookie and stripping launch token from URL");
++                return { location: "/", setCookie: minted.setCookie };
++            }
++            log.info("host-cookie rebridge: minted host cookie in-process");
++            return minted;
++        }
++        // 兜底旧版 dsh（无 authorizeIndex）：沿用 302 跳转并带一次性标记防环。
++        if (!isLegacyRedirectCandidate(req, hasTokenParam))
+             return undefined;
+         if (parseCookieHeader(req.headers.cookie, REBRIDGE_MARKER_COOKIE) !== undefined) {
+             // 已经重铸过一次仍然被拒：不再跳，让宿主自己回 401，避免重定向环。
+@@ -75,61 +94,98 @@ export function makeRebridge(ctx, config, log) {
+         };
+     };
+ }
+-/**
+- * 是否值得重铸：只认顶层文档导航到首页。
+- *
+- * 用 `Sec-Fetch-Dest: document` 或 `Sec-Fetch-Mode: navigate` 判定（与门自己的导航判定同一套
+- * 头，见 `isNavigationRequest`），但**不**复用那个函数，因为这里要的是更窄的条件：重铸只对
+- * 「浏览器会跟着 302 走」的请求有意义，而 `isNavigationRequest` 还覆盖了表单 POST 等场景。
+- * 两个头都缺时返回 false（fail-closed：不重铸，保持现有行为）。
+- */
+-function isRebridgeCandidate(req, kind, pathname) {
++/** 是否为首页入口请求（`/` 或 `/index.html` 的 GET/HEAD；WebSocket 升级跳过）。 */
++function isIndexCandidate(req, kind, pathname) {
+     if (kind === "upgrade")
+         return false;
+-    if (req.method !== "GET")
++    if (req.method !== "GET" && req.method !== "HEAD")
+         return false;
+-    if (pathname !== "/")
+-        return false;
+-    if (carriesLaunchToken(req.url))
++    return pathname === "/" || pathname === "/index.html";
++}
++/** 旧版 dsh 302 兜底条件：GET、不带 token、且具浏览器导航头（含无 Sec-Fetch-* 时的 Accept 兜底）。 */
++function isLegacyRedirectCandidate(req, hasTokenParam) {
++    if (req.method !== "GET" || hasTokenParam)
+         return false;
+     const dest = req.headers["sec-fetch-dest"];
+     if (typeof dest === "string" && dest.toLowerCase() === "document")
+         return true;
+     const mode = req.headers["sec-fetch-mode"];
+-    return typeof mode === "string" && mode.toLowerCase() === "navigate";
++    if (typeof mode === "string" && mode.toLowerCase() === "navigate")
++        return true;
++    if (typeof dest === "string" || typeof mode === "string")
++        return false;
++    const accept = req.headers["accept"];
++    return typeof accept === "string" && accept.startsWith("text/html");
+ }
+-/**
+- * 请求 URL 上是否已经带着宿主的 `token` query。
+- *
+- * 带了就不能重铸：那一跳正是宿主在签发 cookie 的地方（登录桥每次登录都会把浏览器送到
+- * `/?token=<launchToken>`），此时 `dsh_auth` 已生效而宿主 cookie 还没签发，
+- * `requestRejection` 必然回 401。重铸会 302 到**同一个地址**，除了把 token 多写进一个
+- * `Location` 头、每次登录多一跳之外没有任何收益；标记 cookie 一旦没被保存还会变成自指 302。
+- *
+- * 宿主 `authorizeIndex` 只认 `pathname === "/"` 且恰好一个 `token`，而调用方已先判过
+- * `pathname` 是 `/`，所以这里只查 query 即可。
+- */
++/** 请求 URL 上是否带着 `token` 查询参数。 */
+ function carriesLaunchToken(url) {
+     try {
+         return new URL(url ?? "/", "http://x").searchParams.has("token");
+     }
+     catch {
+-        // 解析不了的 URL 一律当作「带着 token」：宁可不重铸，也不制造自指重定向。
++        // 解析不了的 URL 一律当作「带着 token」：宁可保守处理，也不制造异常跳转。
+         return true;
+     }
+ }
++/** 通过宿主 authorizeIndex 在进程内签发官方 dsh-auth-* cookie，不复制 HMAC 实现。 */
++function mintHostCookie(ctx, connection, host, cookieSecure) {
++    if (typeof host !== "string" || host === "" || typeof connection.authorizeIndex !== "function") {
++        return undefined;
++    }
++    const token = readLaunchToken(ctx);
++    if (token === undefined)
++        return undefined;
++    let status = 0;
++    let rawSetCookie;
++    try {
++        connection.authorizeIndex({
++            method: "GET",
++            url: `/?token=${encodeURIComponent(token)}`,
++            headers: { host },
++        }, {
++            writeHead(nextStatus, nextHeaders) {
++                status = nextStatus;
++                if (nextHeaders && typeof nextHeaders === "object") {
++                    for (const [k, v] of Object.entries(nextHeaders)) {
++                        if (k.toLowerCase() === "set-cookie") {
++                            rawSetCookie = Array.isArray(v) ? v[0] : v;
++                        }
++                    }
++                }
++            },
++            end() { },
++        });
++    }
++    catch {
++        return undefined;
++    }
++    if (status !== 303 || typeof rawSetCookie !== "string" || rawSetCookie === "") {
++        return undefined;
++    }
++    const cookiePair = (rawSetCookie.split(";")[0] ?? "").trim();
++    const eq = cookiePair.indexOf("=");
++    if (eq <= 0)
++        return undefined;
++    const cookieName = cookiePair.slice(0, eq).trim();
++    const setCookie = cookieSecure && !/;\s*secure\b/i.test(rawSetCookie)
++        ? `${rawSetCookie}; Secure`
++        : rawSetCookie;
++    return { cookieName, cookiePair, setCookie };
++}
+ /**
+- * 宿主怎么判这次请求：`401` 未认证、`403` Host/Origin 围栏拒绝、`undefined` 放行。
+- *
+- * 只有 `401` 值得重铸：`403` 说明这个部署不认这个 authority（`trustedHosts` 没配到），换成
+- * `/?token=` 走到同一个围栏上还是 `403`，重铸只会把一次清楚的 403 变成一次白跑的 302。
++ * 宿主怎么判这次请求：`401` 未认证、`403` Host 围栏拒绝、`undefined` 放行。
+  *
+- * `requestRejection` 抛错按 `401` 处理：钩子的契约是绝不把异常抛给守卫，而这里抛错说明宿主
+- * 那一层本身出了问题，重铸一次是唯一可能自愈的动作。
++ * 只传 `host` 和 `cookie`：保留宿主 `trustedHosts` 围栏（未授权域名仍返 403，绝不绕过），
++ * 同时避免某些浏览器导航带了 `Origin: null` 等头导致误判 403 而漏掉补救。
+  */
+ function hostRejection(probe, req) {
+     try {
+-        return probe.requestRejection({ headers: req.headers });
++        const headers = {};
++        if (typeof req.headers.host === "string")
++            headers.host = req.headers.host;
++        if (typeof req.headers.cookie === "string")
++            headers.cookie = req.headers.cookie;
++        return probe.requestRejection({ headers });
+     }
+     catch {
+         return 401;

@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "title": {
+    "en": "DSH Pods Plugin Index",
+    "zh": "DSH Pods 插件索引"
+  },
+  "description": {
+    "en": "Market index template validated against @deepseek-ai/dsh-plugin-market-index (format 1).",
+    "zh": "经 @deepseek-ai/dsh-plugin-market-index（format 1）校验通过的 DSH 插件市场索引模板。"
+  },
+  "metadata": {
+    "categories": {
+      "ui": {
+        "title": {
+          "en": "UI & Themes",
+          "zh": "界面与主题"
+        }
+      }
+    },
+    "labels": {
+      "web": {
+        "title": {
+          "en": "Web UI",
+          "zh": "Web 界面"
+        }
+      }
+    },
+    "sortKeys": {
+      "featured": {
+        "title": {
+          "en": "Featured",
+          "zh": "精选"
+        },
+        "order": "desc"
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-pod-ui",
+      "title": {
+        "en": "DSH Pods UI",
+        "zh": "DSH Pods 界面"
+      },
+      "description": {
+        "en": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness with main Pod session, sidebar modules, Xingling live task companion, and Worker bubbles.",
+        "zh": "DSH Pods 唯一入口磨砂玻璃工作台：Pod 主会话与侧栏模块、星铃实时任务陪伴、单行输入框与 Worker 气泡。"
+      },
+      "icon": "https://raw.githubusercontent.com/doublesking/dsh-pods-debug/main/dsh-pod-ui/icon.svg",
+      "author": "doublesking",
+      "homepage": "https://github.com/doublesking/dsh-pods-debug/tree/main/dsh-pod-ui#readme",
+      "repository": {
+        "url": "https://github.com/doublesking/dsh-pods-debug",
+        "directory": "dsh-pod-ui"
+      },
+      "metadata": {
+        "category": "ui",
+        "keywords": [
+          "dsh-plugin",
+          "deepseek-harness",
+          "dsh-pods",
+          "ui",
+          "glow",
+          "xingling"
+        ],
+        "labels": [
+          "web"
+        ],
+        "sortKeys": {
+          "featured": 100
+        }
+      },
+      "versions": [
+        {
+          "version": "3.0.2",
+          "publishTimestamp": 1798309200,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.3 <0.3.0"
+          }
+        }
+      ]
+    }
+  ]
+}

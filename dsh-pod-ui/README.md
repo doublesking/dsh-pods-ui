@@ -1,52 +1,56 @@
 # dsh-pod-ui
 
-DSH Pods 的唯一入口界面：Pod 主会话 + 侧栏模块、会话头部、气泡、单行输入框、Pod 字形状态灯、Worker 气泡，统一 Glow 磨砂玻璃风格。
+Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (`dsh`): main Pod session + sidebar modules, Xingling live task companion, single-line composer, Pod glyph status light, and Worker bubbles.
 
-## 3.0.0：顶部星铃与实时任务气泡
+## 3.0.2 Highlights
 
-![星铃位于会话顶部，气泡在她下方，正文独立排列](../docs/images/xingling-main-light.png)
+![Xingling live companion above the conversation in light Glow theme](./assets/screenshots/xingling-main-light.png)
 
-- 气泡可选择自动、工作、完善、学习、干饭、听音乐、睡觉；当前浏览器记住空闲形态。
-- 真实任务自动优先，气泡实时显示任务及处理阶段，完成后恢复所选形态。
-- 星铃保持清晰，正文从她与气泡下方开始；主会话去掉重复标题和分隔线。
-- 兼容深浅色、手机及矮屏，支持减少动态效果，无声音，不展示思维链或原始工具数据。
+![Xingling live companion in dark Glow theme](./assets/screenshots/xingling-main-dark.png)
 
-现有配置和会话数据无需迁移。[六种形态与更多界面图](../README.md#30星铃实时陪伴) · [更新记录](CHANGELOG.md)
+- **Xingling Live Companion**: choose from 6 idle activities (auto, work, refine, learn, eat, music, sleep); active tasks always take priority and show live progress in the frosted-glass status bubble without exposing chain-of-thought or raw tool payloads.
+- **Clean Layout & Fixed Footer**: unified top header across main and module sessions (no duplicate title row), elevated Xingling placement, and fixed 64px bottom-left account footer with zero jump on load.
+- **Adaptive & Silent**: supports light/dark Glow & Classic themes, mobile/narrow viewports, and `prefers-reduced-motion`; completely silent with clean unmount/hot-reload lifecycle cleanup.
 
-## 安装
+## Install
 
 ```bash
-# 从 GitHub 子目录安装（pnpm git 子目录语法）
-dsh plugin --profile <profile> add "github:doublesking/dsh-pods#main&path:/dsh-pod-ui"
+# Install from npm (once published)
+dsh plugin --profile <profile> add dsh-pod-ui
 
-# 或者从本地检出安装
-dsh plugin --profile <profile> add file:/path/to/dsh-pods/dsh-pod-ui
+# Or install directly from GitHub subdirectory
+dsh plugin --profile <profile> add "github:doublesking/dsh-pods-debug#main&path:/dsh-pod-ui"
+
+# Or install from a local checkout
+dsh plugin --profile <profile> add file:/path/to/dsh-pods-debug/dsh-pod-ui
 ```
 
-装上即用：不写任何配置时，主会话和模块都在 `$HOME/work` 下开会话，内置五个模块（Inbox、Todo、Ops、Surf、Radar），Gemini / Muse 外援面板开启（对应状态板文件不存在时面板保持空白）。
+Out of the box (zero config), sessions are created under `$HOME/work` with five built-in modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`), and optional external boards disabled.
 
-> 正在运行的实例上执行 `dsh plugin add` 会立刻热加载；生产实例请在服务停着时装，见仓库根目录 README 的部署一节。
+## Configuration
 
-## 配置
+Optional settings live under the `dsh-pod-ui` entry in your profile's `cordis.patch.yml`:
 
-写在 profile `cordis.patch.yml` 的本插件行（`name: dsh-pod-ui`）的 `config` 下，全部可选：
-
-| 键 | 默认值 | 说明 |
+| Key | Default | Description |
 | --- | --- | --- |
-| `workDir` | `$HOME/work` | 主会话和没有专属目录的模块在这里开会话；必须是绝对路径 |
-| `modules` | 内置五个模块 | 数组；元素可以是内置模块名（`"Todo"`），也可以是 `{ name, desc?, dir? }`。`dir` 相对 `workDir` 或绝对路径，省略则在 `workDir` 开会话；名字最多 6 个字，最多 12 个 |
-| `externalBoards` | `false` | `true` 打开 Gemini（`gemini/_board/board.json`）和 Muse（`modules/surf/muse/board.json`）面板；也可写 `{ gemini, muse }` 分别控制。装了 AGY 时写 `{ gemini: true }` |
+| `workDir` | `$HOME/work` | Absolute base directory for the main session and modules without a dedicated directory |
+| `modules` | 5 built-in modules | Array of module names (`"Todo"`, optional `"NAS"` / `"Cinema"`) or `{ name, desc?, dir? }` objects (max 6 chars per name, up to 12 modules) |
+| `externalBoards` | `false` | Enable optional external task boards (`true` or `{ gemini, muse }`) |
 
-宿主半侧把补全后的配置挂在只读路由 `GET /api/dsh-pod-ui/config`（走 dsh 的连接鉴权），浏览器半侧启动时读一次；读不到时用默认值。
+The host side serves resolved config on `GET /api/dsh-pod-ui/config` and creates configured directories on demand via `POST /api/dsh-pod-ui/ensure-dir`.
 
-## 构建与测试
+## Build & Test
 
 ```bash
-npm run build   # node tools/build.mjs，生成 lib/client.js（内嵌吉祥物立绘与 lib/config.js）
+npm run build   # bundles lib/client.js with inline WebP assets and config
 npm run check
 npm test
 ```
 
-## 卸载
+## Uninstall
 
-`dsh plugin --profile <profile> remove dsh-pod-ui`。补丁里只停用了 `ui-brand-official` 并插入本插件一行，卸载后官方界面原样恢复。
+```bash
+dsh plugin --profile <profile> remove dsh-pod-ui
+```
+
+Restores the official DeepSeek Harness UI cleanly. See [CHANGELOG.md](./CHANGELOG.md) for full release notes.

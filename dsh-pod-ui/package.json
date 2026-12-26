@@ -1,14 +1,16 @@
 {
   "name": "dsh-pod-ui",
-  "version": "3.0.0",
-  "description": "Pod：唯一入口 UI。侧栏 Pod 主会话 + 模块、会话头部、参考图式气泡、单行输入框、Pod 字形状态灯、Worker 气泡飞出飞回",
-  "private": true,
+  "version": "3.0.2",
+  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): main Pod session, sidebar modules, Xingling live task companion, single-line composer, and Worker status bubbles",
+  "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/en.json": "./locale/en.json",
+    "./locale/zh.json": "./locale/zh.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -17,9 +19,16 @@
     "lib/client.js",
     "cordis.patch.yml",
     "icon.svg",
+    "locale/*.json",
+    "assets/screenshots/*.png",
+    "LICENSE",
     "README.md",
+    "README.zh.md",
     "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "node tools/build.mjs",
     "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js",
@@ -32,9 +41,10 @@
     "dsh",
     "dsh-pods",
     "ui",
-    "glow"
+    "glow",
+    "xingling"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "author": "doublesking",
   "homepage": "https://github.com/doublesking/dsh-pods-debug/tree/main/dsh-pod-ui#readme",
   "repository": {
