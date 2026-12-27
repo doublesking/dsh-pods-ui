@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { POD_CONFIG_ROUTE, POD_DEFAULT_MODULES, POD_ENSURE_DIR_ROUTE, ensurableDirs, moduleSlugOf, resolvePodConfig } from "../lib/config.js";
+import { POD_CONFIG_ROUTE, POD_DEFAULT_MODULES, POD_ENSURE_DIR_ROUTE, POD_SETUP_STATUS_ROUTE, ensurableDirs, moduleSlugOf, resolvePodConfig } from "../lib/config.js";
 import { apply, ensureDirResponse, podConfigResponse } from "../lib/index.js";
 
 const noMkdir = () => Promise.resolve();
@@ -58,7 +58,7 @@ test("host half registers a read-only GET route with the resolved config", async
 	const routes = [];
 	const ctx = { inject: (deps, fn) => { assert.deepEqual(deps, ["connection"]); fn({ connection: { fetch: { register: (r) => routes.push(r) } } }); } };
 	apply(ctx, { workDir: "/srv/w", externalBoards: false }, noMkdir);
-	assert.equal(routes.length, 2);
+	assert.equal(routes.length, 3);
 	assert.equal(routes[0].path, POD_CONFIG_ROUTE);
 	assert.deepEqual(routes[0].methods, ["GET"]);
 	assert.equal(routes[0].requestBody, "buffered");
@@ -68,6 +68,13 @@ test("host half registers a read-only GET route with the resolved config", async
 	assert.equal(body.workDir, "/srv/w");
 	assert.deepEqual(body.externalBoards, { gemini: false, muse: false });
 	assert.ok((await podConfigResponse({ a: 1 }).json()).a === 1);
+	const statusRoute = routes.find((r) => r.path === POD_SETUP_STATUS_ROUTE);
+	assert.ok(statusRoute, "setup-status route registered");
+	assert.deepEqual(statusRoute.methods, ["GET"]);
+	const statusBody = await statusRoute.fetch(new Request("http://x" + POD_SETUP_STATUS_ROUTE)).json();
+	assert.equal(typeof statusBody.memoryReady, "boolean");
+	assert.equal(statusBody.plugins.email.name, "dsh-email");
+	assert.equal(statusBody.plugins.authGate.name, "dsh-auth-gate");
 });
 
 test("optional built-in modules can be added back by name", () => {

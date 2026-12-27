@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { POD_DEFAULT_MODULES } from "../lib/config.js";
-import { ONBOARDING_KEY_PREFIX, markOnboardingDone, onboardingDone, onboardingFor } from "../src/onboarding.js";
+import { ONBOARDING_KEY_PREFIX, POD_PREREQUISITE_PLUGINS, markOnboardingDone, onboardingDone, onboardingFor, setupChecklistFor } from "../src/onboarding.js";
 
 const memoryStorage = () => {
 	const map = new Map();
@@ -19,6 +19,28 @@ test("every default module has a mascot guide with steps and a starter prompt", 
 	assert.equal(onboardingFor("NAS"), null);
 	assert.equal(onboardingFor("toString"), null);
 	assert.equal(onboardingFor(undefined), null);
+});
+
+test("Pod main session has a first-run guide and declares email + auth-gate prerequisites", () => {
+	const pod = onboardingFor("Pod");
+	assert.ok(pod, "Pod guide exists");
+	assert.equal(pod.portrait, "xingling-wave");
+	assert.match(pod.prompt, /memory\/INDEX\.md/);
+	assert.match(pod.prompt, /memory\/user\.md/);
+	assert.match(pod.prompt, /\.agent-log/);
+	assert.deepEqual(POD_PREREQUISITE_PLUGINS.map((p) => p.name), ["dsh-email", "dsh-auth-gate"]);
+	const checks = setupChecklistFor("Pod", {
+		memoryReady: true,
+		rulesReady: true,
+		plugins: { email: { installed: false }, authGate: { installed: true } }
+	});
+	assert.equal(checks.length, 3);
+	assert.equal(checks[0].ready, true);
+	assert.equal(checks[1].ready, false);
+	assert.match(checks[1].hint, /dsh-email/);
+	assert.equal(checks[2].ready, true);
+	assert.equal(setupChecklistFor("Inbox", { plugins: { email: { installed: false } } }).length, 1);
+	assert.deepEqual(setupChecklistFor("Todo", { memoryReady: true }), []);
 });
 
 test("guides point at the initialisation each module needs", () => {

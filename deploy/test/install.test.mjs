@@ -14,7 +14,17 @@ test("default install: UI plugin and five modules only, optional parts off", () 
 	assert.doesNotMatch(out, /modules\/nas|muse-nudge|dsh-auth-gate|dsh-email|\/agy/);
 	assert.match(out, /login=0 email=0 agy=0/);
 	assert.match(out, /cp \S+\/deploy\/dsh\/AGENTS\.md \/home\/u\/\.dsh\/AGENTS\.md/);
+	assert.match(out, /cp \S+\/deploy\/memory-template\/INDEX\.md \/home\/u\/work\/memory\/INDEX\.md/);
+	assert.match(out, /mkdir -p \/home\/u\/work\/\.agent-log/);
 	assert.match(out, /- id: agent-instructions\n\s+disabled: false\n\s+config:\n\s+maxBytes: 65536/);
+});
+
+test("--full installs UI, memory/style templates, dsh-email and patched dsh-auth-gate in one shot", () => {
+	const out = run("--full");
+	assert.match(out, /add dsh-auth-gate@0\.23\.1/);
+	assert.match(out, /add dsh-email/);
+	assert.match(out, /cp \S+\/deploy\/memory-template\/INDEX\.md \/home\/u\/work\/memory\/INDEX\.md/);
+	assert.match(out, /login=1 email=1 agy=0/);
 });
 
 test("optional login, email and AGY are installed only when chosen", () => {

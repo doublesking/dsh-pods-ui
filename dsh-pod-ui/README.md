@@ -1,51 +1,58 @@
 # dsh-pod-ui
 
-Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (`dsh`): main Pod session + sidebar modules, Xingling live task companion, single-line composer, Pod glyph status light, and Worker bubbles.
+Single-entry Glow frosted-glass workbench UI for [DeepSeek Harness (dsh)](https://github.com/deepseek-ai): main Pod session + five built-in sidebar modules, Xingling live task companion, automatic file-based memory & reply-style bootstrap, and guided first-run onboarding.
 
-## 3.0.2 Highlights
+## 3.1.0: True Out-of-the-Box Setup, Onboarding & Auto Memory/Style Bootstrap
 
-![Xingling live companion above the conversation in light Glow theme](./assets/screenshots/xingling-main-light.png)
+![Xingling live companion in light Glow theme](./assets/screenshots/xingling-main-light.png)
 
-![Xingling live companion in dark Glow theme](./assets/screenshots/xingling-main-dark.png)
+![Dark Glow theme](./assets/screenshots/xingling-main-dark.png)
 
-- **Xingling Live Companion**: choose from 6 idle activities (auto, work, refine, learn, eat, music, sleep); active tasks always take priority and show live progress in the frosted-glass status bubble without exposing chain-of-thought or raw tool payloads.
-- **Clean Layout & Fixed Footer**: unified top header across main and module sessions (no duplicate title row), elevated Xingling placement, and fixed 64px bottom-left account footer with zero jump on load.
-- **Adaptive & Silent**: supports light/dark Glow & Classic themes, mobile/narrow viewports, and `prefers-reduced-motion`; completely silent with clean unmount/hot-reload lifecycle cleanup.
+- **One-click ready out of the box**: on first startup, the host plugin idempotently seeds missing workspace files (never overwriting existing files):
+  - Global reply style & rules (`~/.dsh/AGENTS.md`): concise conversational bubble style, answer-first replies, action-announcement before tools, and safety red lines;
+  - Two-layer file-based memory (`~/work/memory/INDEX.md`, `user.md`, `decision.md`, `project.md`, `lesson.md`, `reference.md`, `proactive-rules.md`) plus daily ledger & review directories (`~/work/.agent-log/`, `~/work/review/`, `~/work/.trash/`, `~/work/out/`);
+  - Guidelines and starter files for all five default modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`).
+- **Guided first-run onboarding**: first entry to the main `Pod` session opens Xingling's welcome card with live readiness checks for memory/style and prerequisite plugins, auto-binding `~/work` and starting your first personalized setup turn in one click.
+- **Xingling live companion**: auto + 6 idle poses (`work`, `refine`, `learn`, `eat`, `music`, `sleep`), real-time task progress pill, Glow & Classic skins, light/dark liquid-pour transitions, and full mobile (`390px`) responsiveness without audio.
 
-## Install
+See [CHANGELOG.md](./CHANGELOG.md) for full release notes.
+
+## Prerequisite / Companion Plugins
+
+`dsh-pod-ui` works standalone for the main Pod session, memory system, reply style, and `Todo / Ops / Surf / Radar`. For full mail management and public HTTPS password protection, install these two companion plugins:
+
+| Plugin | Purpose | Install Command |
+| --- | --- | --- |
+| **`dsh-email`** | Mail plugin (**required for Inbox module**) | `dsh plugin --profile <profile> add dsh-email` |
+| **`dsh-auth-gate`** | Password login gate (**recommended for public URLs**) | `dsh plugin --profile <profile> add dsh-auth-gate@0.23.1` |
+
+> Tip: Using `deploy/dsh-auth-gate/` from the full repository applies the Glow localized login UI and in-process host-cookie patch (clean domain login with no `?token=` redirect). Or run a single full-stack command:
+> `bash deploy/install.sh --full`
+
+## Installation
 
 ```bash
-# Install from npm (once published)
+# Option 1: Install from DSH Plugin Market / npm (auto-bootstraps memory & reply style on startup)
 dsh plugin --profile <profile> add dsh-pod-ui
+# Add companion prerequisite plugins:
+dsh plugin --profile <profile> add dsh-email
+dsh plugin --profile <profile> add dsh-auth-gate@0.23.1
 
-# Or install directly from GitHub subdirectory
-dsh plugin --profile <profile> add "github:doublesking/dsh-pods-debug#main&path:/dsh-pod-ui"
-
-# Or install from a local checkout
-dsh plugin --profile <profile> add file:/path/to/dsh-pods-debug/dsh-pod-ui
+# Option 2: 1-click full install from repo (UI + memory + reply style + dsh-email + patched dsh-auth-gate)
+git clone https://github.com/doublesking/dsh-pods-debug.git
+cd dsh-pods-debug && bash deploy/install.sh --full
 ```
 
-Out of the box (zero config), sessions are created under `$HOME/work` with five built-in modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`), and optional external boards disabled.
+## Configuration (All Optional)
 
-## Configuration
-
-Optional settings live under the `dsh-pod-ui` entry in your profile's `cordis.patch.yml`:
+Under the `dsh-pod-ui` entry in your profile's `cordis.patch.yml`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `workDir` | `$HOME/work` | Absolute base directory for the main session and modules without a dedicated directory |
-| `modules` | 5 built-in modules | Array of module names (`"Todo"`, optional `"NAS"` / `"Cinema"`) or `{ name, desc?, dir? }` objects (max 6 chars per name, up to 12 modules) |
-| `externalBoards` | `false` | Enable optional external task boards (`true` or `{ gemini, muse }`) |
-
-The host side serves resolved config on `GET /api/dsh-pod-ui/config` and creates configured directories on demand via `POST /api/dsh-pod-ui/ensure-dir`.
-
-## Build & Test
-
-```bash
-npm run build   # bundles lib/client.js with inline WebP assets and config
-npm run check
-npm test
-```
+| `workDir` | `$HOME/work` | Absolute root directory for the main Pod session, memory, and modules |
+| `modules` | Five built-in modules | Array of built-in names (`"Inbox"`, `"Todo"`, `"Ops"`, `"Surf"`, `"Radar"`, optional `"NAS"` / `"Cinema"`) or `{ name, desc?, dir? }` objects |
+| `externalBoards` | `false` | `true` or `{ gemini, muse }` to enable external helper status boards |
+| `autoSeed` | `true` | Automatically seed missing memory, ledger, reply-style, and module template files on startup (`false` to disable) |
 
 ## Uninstall
 
@@ -53,4 +60,4 @@ npm test
 dsh plugin --profile <profile> remove dsh-pod-ui
 ```
 
-Restores the official DeepSeek Harness UI cleanly. See [CHANGELOG.md](./CHANGELOG.md) for full release notes.
+Restores the stock dsh UI while keeping all your memory and ledger files under `~/work/`.

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # DSH Pods installer: run as the user dsh runs as (no root needed).
-# Installs dsh-pod-ui and the five default modules; the login plugin, the email
-# plugin and AGY (Gemini relay) are optional and chosen here.
+# Installs dsh-pod-ui, the five default modules, file-based memory system, daily ledger,
+# and reply style rules. Companion prerequisite plugins:
+#   - dsh-email     (required by Inbox mail module)
+#   - dsh-auth-gate (password login gate for public URLs, with Glow ZH + no-token patch)
 #
+#   bash deploy/install.sh --full               # 1-click full install (UI + memory + style + dsh-email + dsh-auth-gate)
 #   bash deploy/install.sh                      # asks for each optional part
 #   bash deploy/install.sh --yes --with-email   # no questions; optional parts off unless named
 #   bash deploy/install.sh --dry-run ...        # print what would run, change nothing
@@ -23,11 +26,12 @@ AUTH_ORIGIN=""
 MODULES=(inbox todo ops surf radar)
 AUTH="" EMAIL="" AGY="" ASSUME_YES=0 DRY_RUN=0
 
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--profile) [[ $# -ge 2 ]] || { echo "--profile requires a value" >&2; exit 2; }; PROFILE="$2"; shift ;;
+		--full) ASSUME_YES=1; [[ -n "$AUTH" ]] || AUTH=1; [[ -n "$EMAIL" ]] || EMAIL=1 ;;
 		--with-auth) AUTH=1 ;; --no-auth) AUTH=0 ;;
 		--auth-http) AUTH_COOKIE_SECURE=false ;;
 		--auth-origin) [[ $# -ge 2 ]] || { echo "--auth-origin requires a value" >&2; exit 2; }; AUTH_ORIGIN="$2"; shift ;;
@@ -104,10 +108,18 @@ for module in "${MODULES[@]}"; do
 	fi
 done
 
-# 3. Pod's rules (reply format, red lines) and the full charter
+# 3. File-based memory system, daily ledger, reply style rules & schedule reference
+for sub in memory .agent-log review .scratch .trash out docs; do
+	run mkdir -p "$WORK_DIR/$sub"
+done
+for tpl in "$REPO_DIR"/deploy/memory-template/*.md; do
+	[[ -e "$tpl" ]] || continue
+	seed_once "$tpl" "$WORK_DIR/memory/$(basename "$tpl")"
+done
 seed_once "$REPO_DIR/deploy/dsh/AGENTS.md" "$DSH_HOME_DIR/AGENTS.md"
 seed_once "$REPO_DIR/deploy/dsh/charter.md" "$WORK_DIR/docs/charter.md"
-# dsh drops the global AGENTS.md first when the instructions exceed maxBytes; Pod's rules need 64 KB
+seed_once "$REPO_DIR/deploy/schedule.md" "$WORK_DIR/docs/schedule.md"
+# dsh drops the global AGENTS.md first when the instructions exceed maxBytes; keep generous 64 KB
 rules_patch="$DSH_HOME_DIR/profiles/$PROFILE/cordis.patch.yml"
 if grep -qs "id: agent-instructions" "$rules_patch"; then
 	echo "= keep agent-instructions config"

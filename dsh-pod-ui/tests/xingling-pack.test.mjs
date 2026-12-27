@@ -14,7 +14,7 @@ test("Xingling pack covers every source sprite state, look angle, activity, and 
 	assert.deepEqual(ids("state"), sort(spec.rows.filter((row) => !row.directions).map((row) => row.state)));
 	for (const state of Object.keys(MASCOT_SPRITES)) assert.ok(ids("state").includes(state));
 	assert.deepEqual(ids("activity"), sort(Object.keys(MASCOT_ACTIVITIES).filter((id) => id !== "auto").map((id) => `activity-${id}`)));
-	assert.deepEqual(ids("portrait"), sort(Object.values(POD_ONBOARDING).map(({ portrait }) => portrait.replace("xingling-", "portrait-"))));
+	assert.deepEqual(ids("portrait"), sort([...new Set(Object.values(POD_ONBOARDING).map(({ portrait }) => portrait.replace("xingling-", "portrait-")))]));
 	const directions = spec.rows.flatMap((row) => row.directions ?? []);
 	assert.deepEqual(ids("look"), sort(directions.map((angle) => `look-${angle.replace(".", "-")}`)));
 	assert.deepEqual(manifest.states.filter((state) => state.group === "look").map((state) => state.directionDegrees), directions.map(Number));

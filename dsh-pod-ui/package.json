@@ -1,7 +1,7 @@
 {
   "name": "dsh-pod-ui",
-  "version": "3.0.2",
-  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): main Pod session, sidebar modules, Xingling live task companion, single-line composer, and Worker status bubbles",
+  "version": "3.1.0",
+  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): main Pod session, sidebar modules, Xingling live task companion, auto-bootstrapped file memory & reply style, and onboarding checklist",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
@@ -16,7 +16,9 @@
   "files": [
     "lib/index.js",
     "lib/config.js",
+    "lib/bootstrap.js",
     "lib/client.js",
+    "templates",
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
@@ -31,7 +33,7 @@
   },
   "scripts": {
     "build": "node tools/build.mjs",
-    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js",
+    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js && node --check lib/bootstrap.js",
     "test": "node --test tests/*.test.mjs",
     "prepack": "node tools/build.mjs"
   },

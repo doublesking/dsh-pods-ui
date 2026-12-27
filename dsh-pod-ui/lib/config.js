@@ -2,6 +2,7 @@
 // 不依赖 node:*，浏览器也能跑。
 export const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
 export const POD_ENSURE_DIR_ROUTE = "/api/dsh-pod-ui/ensure-dir";
+export const POD_SETUP_STATUS_ROUTE = "/api/dsh-pod-ui/setup-status";
 export const POD_MODULE_NAME_MAX = 6;
 export const POD_MODULE_LIMIT = 12;
 export const POD_FALLBACK_HOME = "/home/dsh";

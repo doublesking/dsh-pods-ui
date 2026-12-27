@@ -1217,21 +1217,48 @@ function parseMarkdown(text) {
 	return blocks;
 }
 
-// 模块新手引导：第一次进入内置模块时，吉祥物在输入框上方给出这一步该做什么，「带我设置」把引导话术填进输入框交给模块自己去做。
+// 新手引导：首次进入 Pod 主会话或内置模块时，星铃在输入框上方给出这一步该做什么与前置插件状态，「带我设置」把引导话术填进输入框交给对应会话自己去做。
 // 不依赖 DOM 和 node:*，单测直接导入；构建时内嵌进 lib/client.js。
 const ONBOARDING_KEY_PREFIX = "pod-ui:onboarded:";
 
+const POD_PREREQUISITE_PLUGINS = Object.freeze([
+	Object.freeze({
+		key: "email",
+		name: "dsh-email",
+		label: "邮件插件（dsh-email）",
+		purpose: "Inbox 邮件管家必需",
+		installCmd: "dsh plugin add dsh-email"
+	}),
+	Object.freeze({
+		key: "authGate",
+		name: "dsh-auth-gate",
+		label: "登录门插件（dsh-auth-gate）",
+		purpose: "公网访问密码保护推荐",
+		installCmd: "dsh plugin add dsh-auth-gate@0.23.1"
+	})
+]);
+
 const POD_ONBOARDING = Object.freeze({
+	Pod: Object.freeze({
+		portrait: "xingling-wave",
+		title: "欢迎来到 DSH Pods",
+		say: "嗨，我是星铃！记忆系统、每日账本和回复风格都已备好～",
+		steps: Object.freeze([
+			"记忆库与每日账本自动落盘，跨会话不丢上下文",
+			"点「带我设置」，认识你并记下今天第一条账本"
+		]),
+		prompt: "嗨星铃，帮我完成 DSH Pods 首次初始化：1）先用你轻快的口语短气泡风格打个招呼；2）检查 ~/work/memory/INDEX.md、~/work/memory/user.md 和 ~/work/.agent-log/ 是否就绪，如果缺了就按准则补齐，并帮我记下今天的第一条初始化账本；3）问我怎么称呼、所在时区以及回复风格偏好，等我回答后写进 ~/work/memory/user.md；4）顺便用 email_health 检查邮件插件（dsh-email）是否已就绪，没装就告诉我怎么装。"
+	}),
 	Inbox: Object.freeze({
 		portrait: "xingling-wave",
 		title: "连接邮箱",
-		say: "嗨，我是 Inbox！先把邮箱连上，我才能帮你看新邮件、整理待办、起草回复～",
+		say: "嗨，我是 Inbox！先把前置邮件插件和邮箱连上，我才能帮你看新邮件、整理待办、起草回复～",
 		steps: Object.freeze([
-			"安装时勾选了邮件插件（dsh-email）才有邮件工具",
+			"先确认已安装前置邮件插件：dsh plugin add dsh-email",
 			"在 dsh 设置的邮件页里添加账号，授权码只填在设置页",
-			"回来点「带我设置」，我检查一遍还差哪一步"
+			"回来点「带我设置」，我用 email_health 检查一遍还差哪一步"
 		]),
-		prompt: "帮我完成邮箱初始化：先用 email_health 检查邮件插件和账号状态，告诉我还差哪一步、去哪里填。没有 email_* 工具就告诉我邮件插件没装、怎么装。账号密码和授权码我自己在设置页里填，不要让我发在聊天里。"
+		prompt: "帮我完成邮箱初始化：先用 email_health 检查邮件插件（dsh-email）和账号状态，告诉我还差哪一步、去哪里填。没有 email_* 工具就告诉我怎么执行 dsh plugin add dsh-email 安装。账号密码和授权码我自己在设置页里填，不要让我发在聊天里。"
 	}),
 	Todo: Object.freeze({
 		portrait: "xingling-thumbs-up",
@@ -1281,6 +1308,47 @@ const POD_ONBOARDING = Object.freeze({
 
 function onboardingFor(name) {
 	return typeof name === "string" && Object.hasOwn(POD_ONBOARDING, name) ? POD_ONBOARDING[name] : null;
+}
+
+/** 根据宿主返回的 setup-status 生成引导卡里的就绪检查行（纯函数，便于单测）。 */
+function setupChecklistFor(name, status) {
+	if (status == null || typeof status !== "object") return [];
+	const emailInstalled = status.plugins?.email?.installed === true;
+	const gateInstalled = status.plugins?.authGate?.installed === true;
+	if (name === "Pod") {
+		const memoryAndStyle = status.memoryReady === true && status.rulesReady === true;
+		return [
+			{
+				id: "memory",
+				label: "记忆与回复风格",
+				ready: memoryAndStyle,
+				hint: memoryAndStyle ? "已自动就绪" : "待初始化"
+			},
+			{
+				id: "email",
+				label: "dsh-email",
+				ready: emailInstalled,
+				hint: emailInstalled ? "已安装" : "Inbox 必需：dsh plugin add dsh-email"
+			},
+			{
+				id: "authGate",
+				label: "dsh-auth-gate",
+				ready: gateInstalled,
+				hint: gateInstalled ? "已启用" : "公网推荐：dsh plugin add dsh-auth-gate@0.23.1"
+			}
+		];
+	}
+	if (name === "Inbox") {
+		return [
+			{
+				id: "email",
+				label: "前置插件 dsh-email",
+				ready: emailInstalled,
+				hint: emailInstalled ? "已安装，前往设置 → 邮件添加账号" : "未安装：dsh plugin add dsh-email"
+			}
+		];
+	}
+	return [];
 }
 
 function onboardingDone(storage, name) {
@@ -1665,6 +1733,7 @@ function mascotTransition(view, action) {
 // 不依赖 node:*，浏览器也能跑。
 const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
 const POD_ENSURE_DIR_ROUTE = "/api/dsh-pod-ui/ensure-dir";
+const POD_SETUP_STATUS_ROUTE = "/api/dsh-pod-ui/setup-status";
 const POD_MODULE_NAME_MAX = 6;
 const POD_MODULE_LIMIT = 12;
 const POD_FALLBACK_HOME = "/home/dsh";
@@ -2170,24 +2239,31 @@ div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.head
 .cc-hero-mark { display: block; margin: -30px auto 0; user-select: none; }
 /* 吉祥物站在卡片外面、居中放大，卡片只装文字和按钮 */
 .cc-guide {
-	position: fixed; z-index: 30; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
-	color: var(--dsw-alias-label-primary, #15181f); font-size: 14px; line-height: 1.55;
+	position: fixed; z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
+	color: var(--dsw-alias-label-primary, #15181f); font-size: 13.5px; line-height: 1.5;
 	animation: cc-guide-in .32s cubic-bezier(.2, .8, .2, 1);
 }
 .cc-guide-mascot { flex: none; display: block; max-width: 100%; object-fit: contain; filter: drop-shadow(0 14px 18px rgba(31, 42, 89, .22)); }
 .cc-guide-body {
-	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 16px 14px 14px; text-align: center;
+	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 13px 14px 12px; text-align: center;
 	border-radius: 20px; border: 1px solid rgba(47, 107, 255, .18);
-	background: linear-gradient(135deg, rgba(47, 107, 255, .07), rgba(20, 163, 168, .05)), rgba(255, 255, 255, .82);
+	background: linear-gradient(135deg, rgba(47, 107, 255, .07), rgba(20, 163, 168, .05)), rgba(255, 255, 255, .88);
 	backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
 	box-shadow: 0 18px 40px -24px rgba(31, 42, 89, .45), 0 1px 0 rgba(255, 255, 255, .85) inset;
 }
 [data-ds-dark-theme] .cc-guide { color: #ecebf2; }
-[data-ds-dark-theme] .cc-guide-body { background: linear-gradient(135deg, rgba(47, 107, 255, .16), rgba(20, 163, 168, .10)), rgba(20, 19, 25, .84); border-color: rgba(129, 148, 255, .26); }
-.cc-guide-title { font-size: 15px; margin-bottom: 2px; }
+[data-ds-dark-theme] .cc-guide-body { background: linear-gradient(135deg, rgba(47, 107, 255, .16), rgba(20, 163, 168, .10)), rgba(20, 19, 25, .90); border-color: rgba(129, 148, 255, .26); }
+.cc-guide-title { font-size: 14.5px; margin-bottom: 2px; }
 .cc-guide-title b { color: var(--cc-accent, #2F6BFF); }
 .cc-guide-say { margin: 0 0 6px; }
-.cc-guide-steps { display: table; margin: 0 auto 12px; padding-left: 20px; text-align: left; opacity: .82; font-size: 13px; }
+.cc-guide-steps { display: table; margin: 0 auto 10px; padding-left: 18px; text-align: left; opacity: .82; font-size: 12.5px; }
+.cc-guide-checks { display: flex; flex-direction: column; gap: 4px; margin: 0 auto 8px; padding: 7px 10px; border-radius: 12px; background: rgba(47, 107, 255, .05); border: 1px solid rgba(47, 107, 255, .14); text-align: left; font-size: 12px; }
+[data-ds-dark-theme] .cc-guide-checks { background: rgba(129, 148, 255, .08); border-color: rgba(129, 148, 255, .2); }
+.cc-guide-check { display: flex; align-items: baseline; gap: 6px; line-height: 1.4; }
+.cc-guide-check-dot { flex: none; font-weight: 700; color: #d97706; }
+.cc-guide-check[data-ready] .cc-guide-check-dot { color: var(--cc-ok, #14a388); }
+.cc-guide-check-name { flex: none; font-weight: 600; }
+.cc-guide-check-hint { min-width: 0; opacity: .78; word-break: break-word; }
 .cc-guide-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .cc-guide-actions button { border: 1px solid rgba(47, 107, 255, .22); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; cursor: pointer; background: rgba(255, 255, 255, .6); color: inherit; }
 .cc-guide-actions .cc-guide-go { background: var(--cc-accent, #2F6BFF); border-color: transparent; color: #fff; }
@@ -3765,16 +3841,42 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			return h("span", { className: "cc-brand-name cc-brand-hit", onClick: onBrandClick }, h("span", { className: "cc-brand-pre" }, "DSH"), "Pods");
 		}
 
-		function HeroMark({ useSessions }) {
+		function HeroMark({ useSessions, startMain }) {
 			usePendingTick();
 			const anchorRef = useRef(null);
 			const rect = useCardRect(anchorRef, false);
-			// 新开的模块会话停在空白首页，没有输入框停靠位：引导卡由这里挂到首页输入框上方，吉祥物换到卡片里
-			const guideName = pendingBind?.kind === "module" && guideVisible(pendingBind.name) ? pendingBind.name : null;
+			const byId = typeof useSessions === "function" ? useSessions((s) => s.byId) : null;
+			const routerId = byId == null ? null : pickRouterId(byId);
+			// 新开的模块会话或首次打开尚未建主会话时，引导卡挂到首页输入框上方（无输入框时在主区域居中兜底）
+			const guideName = pendingBind?.kind === "module" && guideVisible(pendingBind.name)
+				? pendingBind.name
+				: guideVisible(MAIN_TITLE) && (pendingBind?.kind === "main" || routerId === null)
+					? MAIN_TITLE
+					: null;
 			if (guideName === null) return h(ConversationPet, { useSessions });
+			const effectiveRect = rect ?? (() => {
+				const sidebarW = window.innerWidth >= 768 ? 280 : 0;
+				const paneW = Math.max(260, window.innerWidth - sidebarW);
+				const width = Math.min(440, paneW - 24);
+				const left = Math.round(sidebarW + (paneW - width) / 2);
+				const top = Math.round(window.innerHeight * 0.84);
+				return { card: null, left, top, bottom: top, width, gutter: 0 };
+			})();
+			const onBeforeFill = guideName === MAIN_TITLE && (pendingBind?.kind !== "main" || rect === null) && typeof startMain === "function"
+				? async () => {
+					await startMain(byId);
+					const deadline = Date.now() + 3000;
+					while (Date.now() < deadline) {
+						const card = document.querySelector("[data-composer-card]");
+						if (card && card.querySelector("[data-composer-input], [contenteditable='true'], textarea")) return card;
+						await new Promise((resolve) => setTimeout(resolve, 80));
+					}
+					return document.querySelector("[data-composer-card]");
+				}
+				: null;
 			return h(Fragment, null,
 				h("span", { ref: anchorRef, className: "cc-dock-anchor", "aria-hidden": true }),
-				rect === null ? null : ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect }), document.body));
+				ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onBeforeFill }), document.body));
 		}
 
 		// ---- 侧栏「Pod + 模块」与会话头部 ----
@@ -5507,7 +5609,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		/** 当前会话是哪个内置模块（新开还没发消息的空白会话按等认领的模块算），不是就 null。 */
 		function guideModuleOf(sessionId, byId) {
 			const summary = sessionId == null ? null : byId?.[sessionId];
-			if (summary == null || summary.blank === true) return pendingBind?.kind === "module" ? pendingBind.name : null;
+			if (summary == null || summary.blank === true) return pendingBind?.kind === "module" ? pendingBind.name : pendingBind?.kind === "main" ? MAIN_TITLE : null;
 			if (summary.origin === "subagent" || !pinnedSessions.has(sessionId)) return null;
 			const name = moduleNameOf(summary);
 			return MODULE_CATALOG.some((entry) => entry.name === name) ? name : null;
@@ -5575,36 +5677,70 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				return null;
 			}
 		};
+		const setupStatusStore = { value: null, listeners: new Set() };
+		async function loadSetupStatus() {
+			try {
+				const res = await fetch(POD_SETUP_STATUS_ROUTE, { credentials: "same-origin", headers: { Accept: "application/json" } });
+				if (!res.ok) return null;
+				const data = await res.json();
+				setupStatusStore.value = data && typeof data === "object" ? data : null;
+				for (const fn of setupStatusStore.listeners) fn(setupStatusStore.value);
+				return setupStatusStore.value;
+			} catch {
+				return null;
+			}
+		}
+		function useSetupStatus() {
+			const [status, setStatus] = useState(setupStatusStore.value);
+			useEffect(() => {
+				setupStatusStore.listeners.add(setStatus);
+				if (setupStatusStore.value !== null) setStatus(setupStatusStore.value);
+				return () => { setupStatusStore.listeners.delete(setStatus); };
+			}, []);
+			return status;
+		}
 		const guideVisible = (name) => onboardingFor(name) !== null && !guideSnoozed.has(name) && !onboardingDone(guideStorage(), name);
-		function GuideCard({ name, rect }) {
+		function GuideCard({ name, rect, onBeforeFill }) {
 			const [, bump] = useState(0);
 			const filling = useRef(false);
+			const setupStatus = useSetupStatus();
 			const guide = onboardingFor(name);
 			if (!guideVisible(name)) return null;
+			const checks = setupChecklistFor(name, setupStatus);
 			const finish = () => {
 				markOnboardingDone(guideStorage(), name);
 				guideSnoozed.add(name);
 				bump((n) => n + 1);
 				notifyPending();
 			};
-			const width = Math.min(rect.width, 420);
+			const mascotPx = checks.length > 0 ? 92 : GUIDE_MASCOT_PX;
+			const width = Math.min(rect.width, 440);
 			// 矮窗口里先收起吉祥物，再让正文滚动，不把卡片顶出屏幕
 			const room = Math.max(rect.top - 18, 120);
-			const showMascot = room >= GUIDE_MASCOT_PX + 200;
+			const showMascot = room >= mascotPx + 220;
 			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style: { left: rect.left, bottom: window.innerHeight - rect.top + 10, width, maxHeight: room } },
-				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: GUIDE_MASCOT_PX, draggable: false }),
+				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: mascotPx, draggable: false }),
 				h("div", { className: "cc-guide-body" },
 					h("div", { className: "cc-guide-title" }, h("b", null, name), ` · 新手引导：${guide.title}`),
 					h("p", { className: "cc-guide-say" }, guide.say),
+					checks.length > 0 && h("div", { className: "cc-guide-checks", "aria-label": "环境与前置插件检查" },
+						checks.map((item) => h("div", { key: item.id, className: "cc-guide-check", "data-ready": item.ready || undefined },
+							h("span", { className: "cc-guide-check-dot", "aria-hidden": true }, item.ready ? "✓" : "○"),
+							h("span", { className: "cc-guide-check-name" }, item.label),
+							h("span", { className: "cc-guide-check-hint" }, item.hint)))),
 					h("ol", { className: "cc-guide-steps" }, guide.steps.map((step, index) => h("li", { key: index }, step))),
 					h("div", { className: "cc-guide-actions" },
 						h("button", { type: "button", className: "cc-guide-go", onClick: () => {
 							if (filling.current) return;
 							filling.current = true;
-							fillComposer(rect.card, guide.prompt).then((filled) => {
-								filling.current = false;
-								if (filled) finish();
-							});
+							Promise.resolve()
+								.then(() => (typeof onBeforeFill === "function" ? onBeforeFill() : rect.card))
+								.then((targetCard) => fillComposer(targetCard ?? rect.card, guide.prompt))
+								.then((filled) => {
+									filling.current = false;
+									if (filled) finish();
+								})
+								.catch(() => { filling.current = false; });
 						} }, "带我设置"),
 						h("button", { type: "button", className: "cc-guide-done", onClick: finish }, "已完成"),
 						h("button", { type: "button", className: "cc-guide-later", onClick: () => {
@@ -5903,6 +6039,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				if (loaded.externalBoards.gemini) startGeminiBoard(ctx.remote.workspaceFiles, boardDisposers);
 				if (loaded.externalBoards.muse) startMuseBoard(ctx.remote.workspaceFiles, boardDisposers);
 			});
+			loadSetupStatus();
 			turnTimes.session = ctx.remote.session;
 			ctx.effect(() => startModuleStatus(ctx.remote.workspaceFiles), "pod-ui: module status");
 			const renameSession = async (id, title) => {
@@ -6064,7 +6201,16 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					}
 				})
 			}, HeaderMore));
-			ctx.slots.inject("conversation.hero.brand.mark", () => ctx.slots.register({ name: "conversation.hero.brand.mark", priority: 10 }, HeroMark));
+			ctx.slots.inject("conversation.hero.brand.mark", () => ctx.slots.register({
+				name: "conversation.hero.brand.mark",
+				priority: 10,
+				inject: () => ({
+					startMain: (byId) => {
+						beginPending({ kind: "main", name: MAIN_TITLE, previousMain: pickRouterId(byId), dir: MAIN_DIR }, byId);
+						return startSession(MAIN_DIR);
+					}
+				})
+			}, HeroMark));
 			ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register({
 				name: "conversation.composer.dock",
 				id: "pod-bubbles",

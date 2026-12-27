@@ -4,7 +4,7 @@
 
 **基于 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai) 的单人智能体工作台：一个 Pod 主会话统筹，一组常驻模块分工，Worker 与外援在沙箱里干活。**
 
-`dsh-pod-ui 3.0.0` · `dsh-auth-gate 0.23.1（可选）` · `Node.js ≥ 22.19 / 24` · `x86_64 / aarch64`
+`dsh-pod-ui 3.1.0` · `dsh-email（Inbox 必需）` · `dsh-auth-gate 0.23.1（公网登录门）` · `Node.js ≥ 22.19 / 24` · `MIT`
 
 </div>
 
@@ -229,16 +229,36 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | [`test/`](test/) | 仓库级插件清单一致性检查 |
 | [`docs/`](docs/) | 架构与部署指南、演进脉络、评估与方案文档；`docs/images/` 是本 README 的截图 |
 
-## 安装
+## 安装（开箱即用）
 
-在要跑 dsh 的机器上，以运行 dsh 的用户执行（不需要 root）：
+### 前置 / 配套插件
+
+- **`dsh-email`**：邮件插件，**Inbox 邮件管家模块必需**（`dsh plugin add dsh-email`）。
+- **`dsh-auth-gate@0.23.1`**：密码登录门插件，**公网部署推荐**；本仓库附带 Glow 中文登录页与进程内直签宿主 Cookie 补丁（域名直连免 `?token=` 跳转）。
+
+### 方式一：一键全装（推荐，含 UI + 记忆与回复风格 + `dsh-email` + 补丁版 `dsh-auth-gate`）
+
+在运行 dsh 的机器上，以运行 dsh 的用户执行（不需要 root）：
 
 ```bash
 git clone https://github.com/doublesking/dsh-pods-debug.git ~/dsh-pods-debug && cd ~/dsh-pods-debug
-bash deploy/install.sh --profile <profile>
+bash deploy/install.sh --full --profile <profile>
 ```
 
-脚本装 `dsh-pod-ui` 和五个默认模块（Inbox、Todo、Ops、Surf、Radar），并逐项询问三个可选部件：登录插件 `dsh-auth-gate`、邮件插件 `dsh-email`、AGY（Gemini 外援）。不想被问可以用 `--yes` 加 `--with-auth` / `--with-email` / `--with-agy` 点名；`--dry-run` 只打印要执行的命令。登录插件按补丁版（中文登录页、关闭统计）安装，装时先停 dsh（如果在运行中的 dsh 对话里执行，脚本会自动经 `systemd-run --user` 脱离当前服务再重启，避免中断）；用纯 http 访问时加 `--auth-http`，并用 `--auth-origin http://地址:端口` 写上浏览器打开 dsh 的地址，否则首次设置会报 untrusted origin。第一次进入每个模块时，吉祥物会给出新手引导（Inbox 连邮箱、Surf 装浏览器、Radar 配 AI HOT MCP 等）。
+- 纯 HTTP / 局域网访问请追加 `--auth-http --auth-origin http://地址:端口`。
+- 如需按项自定义（例如不装登录门或邮件插件），可用 `--yes` 搭配 `--with-email` / `--no-email` / `--with-auth` / `--no-auth` / `--with-agy`，或直接运行交互式 `bash deploy/install.sh`；`--dry-run` 只打印计划不改任何文件。
+- 脚本会自动补齐 `~/work/memory/` 转存文件记忆骨架、`~/work/.agent-log/` 每日账本目录、`~/work/review/` 复盘目录、`~/.dsh/AGENTS.md`（星铃回复风格 + 记忆与红线准则）及五大模块准则（仅初始化缺失文件，绝不覆盖已有数据）。
+
+### 方式二：从 DSH 插件市场直接装 `dsh-pod-ui`
+
+```bash
+dsh plugin --profile <profile> add dsh-pod-ui
+# 按需补齐两个配套前置插件：
+dsh plugin --profile <profile> add dsh-email
+dsh plugin --profile <profile> add dsh-auth-gate@0.23.1
+```
+
+首次启动时 `dsh-pod-ui` 宿主侧同样会自动幂等初始化转存文件记忆系统、每日账本目录、回复风格准则和五大模块准则；首次打开页面时，星铃会在 Pod 主会话自动弹出新手引导卡并展示前置插件就绪状态，点「带我设置」一步完成初始化。
 
 卸载（会自动先清理 `pnpm-workspace.yaml` 里的 `patchedDependencies` 再移除插件，避免 `ERR_PNPM_UNUSED_PATCH`）：
 
@@ -247,7 +267,7 @@ bash ~/dsh-pods-debug/deploy/uninstall.sh --profile <profile>
 # 需要一并清理初始模块目录、charter.md 与全局 AGENTS.md 时加 --purge-work
 ```
 
-可选配置写在 profile `cordis.patch.yml` 的 `dsh-pod-ui` 行的 `config` 下，见 [dsh-pod-ui/README.md](dsh-pod-ui/README.md#配置)。正在运行的实例上 `dsh plugin add` 会立刻热加载。
+可选配置写在 profile `cordis.patch.yml` 的 `dsh-pod-ui` 行的 `config` 下，见 [dsh-pod-ui/README.zh.md](dsh-pod-ui/README.zh.md#配置)。正在运行的实例上 `dsh plugin add` 会立刻热加载。
 
 ## 本地构建、测试与预览
 
@@ -312,4 +332,4 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 
 ---
 
-个人项目，未声明开源许可证。
+基于 [MIT License](LICENSE) 开源。

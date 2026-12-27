@@ -68,7 +68,11 @@ test("npm pack --dry-run produces a clean self-contained tarball without private
 		"CHANGELOG.md",
 		"lib/index.js",
 		"lib/config.js",
+		"lib/bootstrap.js",
 		"lib/client.js",
+		"templates/global/AGENTS.md",
+		"templates/memory/INDEX.md",
+		"templates/modules/inbox/AGENTS.md",
 		"locale/en.json",
 		"locale/zh.json",
 		"assets/screenshots/xingling-main-light.png",
@@ -82,6 +86,11 @@ test("npm pack --dry-run produces a clean self-contained tarball without private
 	const built = readFileSync(join(uiDir, "lib/client.js"), "utf8");
 	assert.doesNotMatch(built, /\/home\/opc\b|\/Users\/|BEGIN [A-Z ]*PRIVATE KEY/);
 	assert.match(built, /Pod User/);
+	for (const doc of ["README.md", "README.zh.md"]) {
+		const md = readFileSync(join(uiDir, doc), "utf8");
+		assert.match(md, /dsh-email/, `${doc} must document dsh-email prerequisite`);
+		assert.match(md, /dsh-auth-gate/, `${doc} must document dsh-auth-gate prerequisite`);
+	}
 });
 
 test("market-index-entry.example.json matches current version and format-1 structure", () => {
