@@ -30,6 +30,7 @@ const bundledConfig = stripEsmExports(readFileSync(join(root, "lib", "config.js"
 const bundledMarkdown = stripEsmExports(readFileSync(join(root, "src", "markdown-lite.js"), "utf8"));
 const bundledOnboarding = stripEsmExports(readFileSync(join(root, "src", "onboarding.js"), "utf8"));
 const bundledMascot = stripEsmExports(readFileSync(join(root, "src", "mascot.js"), "utf8"));
+const bundledWorkbench = stripEsmExports(readFileSync(join(root, "src", "workbench-helpers.js"), "utf8"));
 
 const source = readFileSync(join(root, "src", "client.src.js"), "utf8");
 if (source.split("/*__ASSETS__*/").length !== 2) throw new Error("expected exactly one /*__ASSETS__*/ placeholder");
@@ -40,6 +41,7 @@ if (source.split("/*__POD_CONFIG__*/").length !== 2) throw new Error("expected e
 if (source.split("/*__MARKDOWN_LITE__*/").length !== 2) throw new Error("expected exactly one /*__MARKDOWN_LITE__*/ placeholder");
 if (source.split("/*__ONBOARDING__*/").length !== 2) throw new Error("expected exactly one /*__ONBOARDING__*/ placeholder");
 if (source.split("/*__MASCOT__*/").length !== 2) throw new Error("expected exactly one /*__MASCOT__*/ placeholder");
+if (source.split("/*__WORKBENCH_HELPERS__*/").length !== 2) throw new Error("expected exactly one /*__WORKBENCH_HELPERS__*/ placeholder");
 
 const out = source
 	.replace("/*__ASSETS__*/", JSON.stringify(assets))
@@ -49,6 +51,7 @@ const out = source
 	.replace("/*__MARKDOWN_LITE__*/", () => bundledMarkdown)
 	.replace("/*__ONBOARDING__*/", () => bundledOnboarding)
 	.replace("/*__MASCOT__*/", () => bundledMascot)
+	.replace("/*__WORKBENCH_HELPERS__*/", () => bundledWorkbench)
 	.replace("/*__POD_CONFIG__*/", () => bundledConfig);
 
 writeFileSync(join(root, "lib", "client.js"), out);

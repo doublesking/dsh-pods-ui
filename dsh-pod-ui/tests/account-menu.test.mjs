@@ -41,7 +41,7 @@ test("parseGateStatus: plugin status with and without a name", () => {
 
 test("accountMenuItems: password disabled and no sign out without the plugin", () => {
 	const items = accountMenuItems({ dark: false, gate: { installed: false, authenticated: false, name: null } });
-	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "search", "settings", "sep", "password"]);
+	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "search", "console", "settings", "sep", "password"]);
 	const password = items.find((item) => item.id === "password");
 	assert.equal(password.disabled, true);
 	assert.equal(password.hint, "需要先启用登录插件");
@@ -55,7 +55,7 @@ test("accountMenuItems: while checking, password is disabled with a checking hin
 
 test("accountMenuItems: signed in through the plugin enables password and adds sign out", () => {
 	const items = accountMenuItems({ dark: true, gate: { installed: true, authenticated: true, name: "doubles" } });
-	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "search", "settings", "sep", "password", "logout"]);
+	assert.deepEqual(ids(items), ["theme", "ledger", "memory", "search", "console", "settings", "sep", "password", "logout"]);
 	assert.equal(items.find((item) => item.id === "password").disabled, false);
 });
 

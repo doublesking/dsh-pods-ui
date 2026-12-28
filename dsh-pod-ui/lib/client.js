@@ -832,8 +832,9 @@ function accountMenuItems({ skin, gate }) {
 	const items = [
 		{ id: "theme", label: "主题", hint: SKIN_LABELS[normalizeSkin(skin)], submenu: true, keepOpen: true },
 		{ id: "ledger", label: "每日账本", hint: "最近 7 天，只读", submenu: true, keepOpen: true },
-		{ id: "memory", label: "最近记忆", hint: "长期记忆，只读", submenu: true, keepOpen: true },
+		{ id: "memory", label: "最近记忆", hint: "长期记忆 · 编辑与演化", submenu: true, keepOpen: true },
 		{ id: "search", label: "搜索账本和记忆", hint: "按关键词查找" },
+		{ id: "console", label: "Pod 控制台", hint: "预算 · 巡检 · 预设 · IM" },
 		{ id: "settings", label: "设置", hint: "个人资料、模型、插件等" },
 		"sep",
 		{ id: "password", label: "修改密码", hint: passwordHint, disabled: !ready }
@@ -1503,6 +1504,68 @@ function mascotTransition(view, action) {
 	}
 }
 
+// 记忆工作台 & Pod 控制台的纯函数辅助（无 DOM 依赖，便于单测；构建时内嵌进 lib/client.js）。
+
+const CONSOLE_TABS = [
+	{ id: "memory", label: "记忆治理" },
+	{ id: "sentinel", label: "健康巡检" },
+	{ id: "presets", label: "场景预设包" },
+	{ id: "bridge", label: "外部 IM 桥接" }
+];
+
+/** 判断路径是否属于长期记忆文件（memory/<name>.md），返回纯文件名或 null。 */
+function memoryFileNameFromPath(filePath) {
+	if (typeof filePath !== "string" || !filePath.startsWith("memory/")) return null;
+	const name = filePath.slice("memory/".length);
+	return /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.md$/.test(name) && !name.includes("..") ? name : null;
+}
+
+/** 将预算指标格式化为进度条展示数据。 */
+function formatBudgetSummary(budget) {
+	if (!budget || typeof budget !== "object") {
+		return { percent: 0, tone: "ok", text: "0 / 200 行 · 0.0 / 24 KB", note: "每次对话自动载入前 200 行或 24 KB" };
+	}
+	const lines = Number(budget.lines) || 0;
+	const maxLines = Number(budget.maxLines) || 200;
+	const bytes = Number(budget.bytes) || 0;
+	const maxBytes = Number(budget.maxBytes) || 24 * 1024;
+	const ratio = Math.max(maxLines > 0 ? lines / maxLines : 0, maxBytes > 0 ? bytes / maxBytes : 0);
+	const percent = Math.min(100, Math.round(ratio * 100));
+	const tone = budget.level === "over" || ratio > 1 ? "over" : budget.level === "warn" || ratio >= 0.8 ? "warn" : "ok";
+	const text = `${lines} / ${maxLines} 行 · ${(bytes / 1024).toFixed(1)} / ${(maxBytes / 1024).toFixed(0)} KB`;
+	const truncated = Math.max(0, Number(budget.truncatedLines) || (lines - maxLines));
+	const note = tone === "over"
+		? `已超出预算${truncated > 0 ? `（末尾 ${truncated} 行不会载入）` : ""}，建议一键归档旧条目`
+		: tone === "warn"
+			? "已接近 80% 预算上限，每次对话仅载入前 200 行 / 24 KB"
+			: "每次对话自动载入前 200 行或 24 KB";
+	return { percent, tone, text, note };
+}
+
+/** 解析 git unified diff 文本，供前端彩色渲染。 */
+function parseUnifiedDiff(diffText) {
+	if (typeof diffText !== "string" || diffText.trim() === "") return [];
+	return diffText.split(/\r?\n/).map((line) => {
+		if (line.startsWith("@@")) return { kind: "hunk", text: line };
+		if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff --git") || line.startsWith("index ")) {
+			return { kind: "meta", text: line };
+		}
+		if (line.startsWith("+")) return { kind: "add", text: line };
+		if (line.startsWith("-")) return { kind: "del", text: line };
+		return { kind: "ctx", text: line };
+	});
+}
+
+/** Sentinel 总体状态中文标签与色调。 */
+function sentinelStatusMeta(status) {
+	switch (status) {
+		case "critical": return { label: "高危告警", tone: "critical" };
+		case "error": return { label: "存在异常", tone: "error" };
+		case "warn": return { label: "需留意", tone: "warn" };
+		default: return { label: "健康", tone: "ok" };
+	}
+}
+
 		// 浅色皮肤（glow / classic）存在本机，挂在 <html data-cc-skin> 上；只有经典白需要这个属性
 		const SKIN_KEY = "cc-skin";
 		const skinStore = (() => {
@@ -1734,6 +1797,21 @@ function mascotTransition(view, action) {
 const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
 const POD_ENSURE_DIR_ROUTE = "/api/dsh-pod-ui/ensure-dir";
 const POD_SETUP_STATUS_ROUTE = "/api/dsh-pod-ui/setup-status";
+const POD_MEMORY_OVERVIEW_ROUTE = "/api/dsh-pod-ui/memory/overview";
+const POD_MEMORY_FILE_ROUTE = "/api/dsh-pod-ui/memory/file";
+const POD_MEMORY_SAVE_ROUTE = "/api/dsh-pod-ui/memory/save";
+const POD_MEMORY_HISTORY_ROUTE = "/api/dsh-pod-ui/memory/history";
+const POD_MEMORY_DIFF_ROUTE = "/api/dsh-pod-ui/memory/diff";
+const POD_MEMORY_ROLLBACK_ROUTE = "/api/dsh-pod-ui/memory/rollback";
+const POD_MEMORY_ARCHIVE_ROUTE = "/api/dsh-pod-ui/memory/archive";
+const POD_SENTINEL_ROUTE = "/api/dsh-pod-ui/sentinel";
+const POD_PRESETS_LIST_ROUTE = "/api/dsh-pod-ui/presets/list";
+const POD_PRESETS_EXPORT_ROUTE = "/api/dsh-pod-ui/presets/export";
+const POD_PRESETS_IMPORT_ROUTE = "/api/dsh-pod-ui/presets/import";
+const POD_BRIDGE_STATUS_ROUTE = "/api/dsh-pod-ui/bridge/status";
+const POD_BRIDGE_CONFIG_ROUTE = "/api/dsh-pod-ui/bridge/config";
+const POD_BRIDGE_TEST_ROUTE = "/api/dsh-pod-ui/bridge/test";
+const POD_BRIDGE_NOTIFY_ROUTE = "/api/dsh-pod-ui/bridge/notify";
 const POD_MODULE_NAME_MAX = 6;
 const POD_MODULE_LIMIT = 12;
 const POD_FALLBACK_HOME = "/home/dsh";
@@ -2863,6 +2941,81 @@ html[data-cc-skin="classic"] .cc-find-scopes button[aria-checked="true"] { backg
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[aria-checked="true"] { background: rgba(255, 255, 255, .12); }
 @media (max-width: 560px) { .cc-find header { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; } .cc-find-scopes { grid-row: 2; grid-column: 1 / 3; justify-self: start; } .cc-find .cc-reader-close { grid-column: 2; } }
+/* 记忆工作台（预算条、编辑、Git 演化 Diff）与 Pod 控制台 */
+.cc-reader.cc-reader-wide, .cc-console { width: min(860px, 100%); max-height: min(calc(84dvh - 24px), 880px); }
+.cc-reader-mask.cc-mask-top { padding-top: 8dvh; }
+.cc-wb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: .5px solid var(--dsw-alias-border-l2, #0000001a); font-size: 12px; background: rgba(47, 107, 255, .035); }
+[data-ds-dark-theme] .cc-wb-bar { background: rgba(129, 148, 255, .06); }
+.cc-budget { flex: 1 1 240px; min-width: 0; display: grid; gap: 4px; }
+.cc-budget-head { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+.cc-budget-head b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cc-budget-track { height: 6px; border-radius: 999px; background: rgba(47, 107, 255, .12); overflow: hidden; }
+.cc-budget-fill { height: 100%; border-radius: 999px; background: #2f6bff; transition: width .2s ease; }
+.cc-budget[data-tone="warn"] .cc-budget-fill { background: #e59a00; }
+.cc-budget[data-tone="over"] .cc-budget-fill { background: #e04646; }
+.cc-budget-note { font-size: 11px; opacity: .72; }
+.cc-wb-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(47, 107, 255, .07); border: .5px solid rgba(47, 107, 255, .14); }
+.cc-wb-tabs button { padding: 4px 11px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; opacity: .74; cursor: pointer; transition: background .15s, opacity .15s; }
+.cc-wb-tabs button:hover { opacity: 1; }
+.cc-wb-tabs button[aria-selected="true"] { opacity: 1; background: rgba(255, 255, 255, .92); color: var(--cc-accent, #2F6BFF); font-weight: 600; box-shadow: 0 2px 8px -4px rgba(47, 107, 255, .35); }
+[data-ds-dark-theme] .cc-wb-tabs { background: rgba(129, 148, 255, .1); border-color: rgba(129, 148, 255, .22); }
+[data-ds-dark-theme] .cc-wb-tabs button[aria-selected="true"] { background: rgba(255, 255, 255, .14); color: #a9b8ff; box-shadow: none; }
+.cc-wb-btn { padding: 5px 12px; border-radius: 8px; border: .5px solid var(--dsw-alias-border-l2, #00000020); background: rgba(255, 255, 255, .75); color: inherit; font: inherit; font-size: 12px; cursor: pointer; transition: background .15s, border-color .15s; }
+.cc-wb-btn:hover:not([disabled]) { background: rgba(47, 107, 255, .1); border-color: rgba(47, 107, 255, .35); }
+.cc-wb-btn[disabled] { opacity: .45; cursor: default; }
+.cc-wb-btn-primary { background: #2f6bff; border-color: #2f6bff; color: #fff; font-weight: 500; }
+.cc-wb-btn-primary:hover:not([disabled]) { background: #2459db; border-color: #2459db; }
+.cc-wb-btn-danger { border-color: rgba(224, 70, 70, .45); color: #d63636; }
+.cc-wb-btn-danger:hover:not([disabled]) { background: rgba(224, 70, 70, .12); }
+[data-ds-dark-theme] .cc-wb-btn { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); }
+[data-ds-dark-theme] .cc-wb-btn-primary { background: #4c7dff; border-color: #4c7dff; color: #fff; }
+[data-ds-dark-theme] .cc-wb-btn-danger { color: #ff8585; border-color: rgba(255, 133, 133, .45); }
+.cc-wb-banner { margin: 10px 18px 0; padding: 8px 12px; border-radius: 10px; font-size: 12px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: rgba(47, 107, 255, .08); border: .5px solid rgba(47, 107, 255, .2); }
+.cc-wb-banner[data-tone="warn"] { background: rgba(229, 154, 0, .12); border-color: rgba(229, 154, 0, .35); }
+.cc-wb-banner[data-tone="error"], .cc-wb-banner[data-tone="critical"] { background: rgba(224, 70, 70, .12); border-color: rgba(224, 70, 70, .35); }
+.cc-wb-banner[data-tone="ok"] { background: rgba(22, 163, 74, .11); border-color: rgba(22, 163, 74, .3); }
+.cc-wb-editor { padding: 12px 18px 18px; display: grid; gap: 10px; }
+.cc-wb-textarea { width: 100%; min-height: 320px; padding: 12px; border-radius: 10px; border: .5px solid var(--dsw-alias-border-l2, #00000022); background: rgba(255, 255, 255, .7); color: inherit; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; box-sizing: border-box; }
+[data-ds-dark-theme] .cc-wb-textarea { background: rgba(15, 18, 28, .65); border-color: rgba(255, 255, 255, .16); }
+.cc-wb-editor-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cc-wb-input { flex: 1 1 200px; min-width: 0; padding: 6px 10px; border-radius: 8px; border: .5px solid var(--dsw-alias-border-l2, #00000022); background: rgba(255, 255, 255, .75); color: inherit; font: inherit; font-size: 12.5px; box-sizing: border-box; }
+[data-ds-dark-theme] .cc-wb-input { background: rgba(15, 18, 28, .65); border-color: rgba(255, 255, 255, .16); }
+.cc-wb-history { display: grid; grid-template-columns: minmax(210px, 260px) minmax(0, 1fr); min-height: 340px; }
+@media (max-width: 680px) { .cc-wb-history { grid-template-columns: 1fr; } }
+.cc-wb-commits { border-right: .5px solid var(--dsw-alias-border-l2, #0000001a); overflow: auto; max-height: 460px; padding: 8px; display: grid; gap: 4px; align-content: start; }
+.cc-wb-commit { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border-radius: 8px; border: .5px solid transparent; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.cc-wb-commit:hover { background: rgba(47, 107, 255, .07); }
+.cc-wb-commit[aria-current="true"] { background: rgba(47, 107, 255, .12); border-color: rgba(47, 107, 255, .28); }
+.cc-wb-commit b { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-wb-commit small { font-size: 11px; opacity: .62; font-variant-numeric: tabular-nums; }
+.cc-wb-diff-pane { padding: 10px 14px 16px; overflow: auto; max-height: 460px; display: grid; gap: 8px; align-content: start; }
+.cc-wb-diff-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.cc-wb-diff { margin: 0; padding: 8px 0; border-radius: 10px; background: rgba(15, 23, 42, .04); border: .5px solid var(--dsw-alias-border-l2, #00000016); font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; }
+[data-ds-dark-theme] .cc-wb-diff { background: rgba(0, 0, 0, .28); }
+.cc-diff-line { display: block; padding: 0 10px; white-space: pre; }
+.cc-diff-line[data-kind="add"] { background: rgba(22, 163, 74, .16); color: #15803d; }
+.cc-diff-line[data-kind="del"] { background: rgba(220, 38, 38, .14); color: #b91c1c; }
+.cc-diff-line[data-kind="hunk"] { background: rgba(47, 107, 255, .1); color: #2f6bff; }
+.cc-diff-line[data-kind="meta"] { opacity: .55; }
+[data-ds-dark-theme] .cc-diff-line[data-kind="add"] { color: #86efac; }
+[data-ds-dark-theme] .cc-diff-line[data-kind="del"] { color: #fca5a5; }
+[data-ds-dark-theme] .cc-diff-line[data-kind="hunk"] { color: #93c5fd; }
+.cc-console-body { padding: 14px 18px 20px; overflow: auto; display: grid; gap: 14px; align-content: start; }
+.cc-console-grid { display: grid; gap: 8px; }
+.cc-console-card { padding: 12px 14px; border-radius: 12px; border: .5px solid var(--dsw-alias-border-l2, #0000001a); background: rgba(255, 255, 255, .52); display: grid; gap: 6px; }
+[data-ds-dark-theme] .cc-console-card { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .12); }
+.cc-console-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.cc-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(47, 107, 255, .12); color: #2f6bff; }
+.cc-badge[data-tone="ok"] { background: rgba(22, 163, 74, .14); color: #15803d; }
+.cc-badge[data-tone="warn"] { background: rgba(229, 154, 0, .16); color: #a16207; }
+.cc-badge[data-tone="error"], .cc-badge[data-tone="critical"] { background: rgba(220, 38, 38, .15); color: #b91c1c; }
+[data-ds-dark-theme] .cc-badge[data-tone="ok"] { color: #86efac; }
+[data-ds-dark-theme] .cc-badge[data-tone="warn"] { color: #fde047; }
+[data-ds-dark-theme] .cc-badge[data-tone="error"], [data-ds-dark-theme] .cc-badge[data-tone="critical"] { color: #fca5a5; }
+.cc-form-field { display: grid; gap: 4px; font-size: 12px; }
+.cc-form-field label { font-weight: 500; opacity: .82; }
+.cc-check-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; align-items: center; }
+.cc-check-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 /* 设置 →「个人资料」 */
 .cc-profile { display: grid; gap: 16px; max-width: 420px; font-size: 13px; }
 .cc-profile-card { display: flex; align-items: center; gap: 10px; }
@@ -4253,21 +4406,135 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			});
 		}
 
-		/** 账本 / 记忆的只读查看：盖在页面上的卡片，Markdown 渲染显示；‹ › 和 ←/→ 在同一列表里切换，Esc 或点外面关闭；没有任何写入口。 */
-		function ReadOnlyReader({ doc, onClose, onOpen }) {
+		async function apiJson(url, options = {}) {
+			const init = {
+				credentials: "same-origin",
+				headers: { Accept: "application/json", ...(options.body ? { "content-type": "application/json;charset=utf-8" } : {}), ...(options.headers ?? {}) },
+				...options
+			};
+			const res = await fetch(url, init);
+			let data = null;
+			try {
+				data = await res.json();
+			} catch {
+				data = { ok: false, error: `HTTP ${res.status}` };
+			}
+			return { status: res.status, ok: res.ok && data?.ok !== false, data };
+		}
+
+		function BudgetGauge({ budget, onArchive, archiving }) {
+			if (!budget) return null;
+			const info = formatBudgetSummary(budget);
+			return h("div", { className: "cc-wb-bar" },
+				h("div", { className: "cc-budget", "data-tone": info.tone },
+					h("div", { className: "cc-budget-head" },
+						h("span", null, "INDEX.md 加载预算"),
+						h("b", null, `${info.text}（${info.percent}%）`)),
+					h("div", { className: "cc-budget-track", role: "progressbar", "aria-valuenow": info.percent, "aria-valuemin": 0, "aria-valuemax": 100 },
+						h("div", { className: "cc-budget-fill", style: { width: `${info.percent}%` } })),
+					h("span", { className: "cc-budget-note" }, info.note)),
+				typeof onArchive === "function" && (info.tone !== "ok" || (budget.lines ?? 0) > 160)
+					? h("button", { type: "button", className: "cc-wb-btn", disabled: archiving, onClick: onArchive }, archiving ? "归档中…" : "一键归档旧条目")
+					: null);
+		}
+
+		/**
+		 * 账本只读阅读器 + 长期记忆工作台：
+		 * - `.agent-log/*` 保持纯只读 Markdown 预览；
+		 * - `memory/*.md` 自动解锁「预览 / 编辑（写前脱敏 + 并发冲突保护）/ 演化（Git 历史 + 彩色 Diff + 一键回滚）」及 `INDEX.md` 预算进度条。
+		 */
+		function ReadOnlyReader({ doc, onClose, onOpen, onDocUpdated }) {
 			const nav = doc === null ? null : readerNav(doc.kind, doc.files, doc.path);
+			const memoryName = memoryFileNameFromPath(doc?.path);
+			const isMemory = memoryName !== null;
+			const [mode, setMode] = useState("preview"); // preview | edit | history
+			const [meta, setMeta] = useState(null); // { hash, budget, secrets }
+			const [draft, setDraft] = useState("");
+			const [commitNote, setCommitNote] = useState("");
+			const [saving, setSaving] = useState(false);
+			const [archiving, setArchiving] = useState(false);
+			const [notice, setNotice] = useState(null); // { tone, text, conflict?: { currentText, currentHash } }
+			const [historyState, setHistoryState] = useState({ status: "idle", gitAvailable: true, commits: [] });
+			const [selectedCommit, setSelectedCommit] = useState(null);
+			const [diffState, setDiffState] = useState({ status: "idle", text: "" });
+			const [confirmRollback, setConfirmRollback] = useState(false);
+			const [rollingBack, setRollingBack] = useState(false);
 			const blocks = useMemo(() => doc?.text ? parseMarkdown(doc.text) : [], [doc?.text]);
+			const diffLines = useMemo(() => parseUnifiedDiff(diffState.text), [diffState.text]);
 			const bodyRef = useRef(null);
+
 			useEffect(() => {
+				setMode("preview");
+				setMeta(null);
+				setNotice(null);
+				setCommitNote("");
+				setHistoryState({ status: "idle", gitAvailable: true, commits: [] });
+				setSelectedCommit(null);
+				setDiffState({ status: "idle", text: "" });
+				setConfirmRollback(false);
 				if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
 			}, [doc?.path]);
+
+			useEffect(() => {
+				if (typeof doc?.text === "string" && mode !== "edit") setDraft(doc.text);
+			}, [doc?.text, mode]);
+
+			// 长期记忆文件：从宿主接口拉取权威内容、hash、预算条与疑似密钥警告
+			const refreshMemoryMeta = useCallback(async (name) => {
+				if (!name) return;
+				const res = await apiJson(`${POD_MEMORY_FILE_ROUTE}?name=${encodeURIComponent(name)}`);
+				if (!res.ok) return;
+				setMeta({ hash: res.data.hash, budget: res.data.budget ?? null, secrets: res.data.secrets ?? [] });
+				if (typeof res.data.text === "string") {
+					setDraft(res.data.text);
+					onDocUpdated?.(`memory/${name}`, res.data.text);
+				}
+			}, [onDocUpdated]);
+
+			useEffect(() => {
+				if (!isMemory) return void 0;
+				refreshMemoryMeta(memoryName);
+				return void 0;
+			}, [isMemory, memoryName, refreshMemoryMeta]);
+
+			// 切到「演化」页签时加载 Git 提交历史
+			const loadHistory = useCallback(async (name) => {
+				if (!name) return;
+				setHistoryState({ status: "loading", gitAvailable: true, commits: [] });
+				const res = await apiJson(`${POD_MEMORY_HISTORY_ROUTE}?name=${encodeURIComponent(name)}&limit=30`);
+				if (!res.ok) {
+					setHistoryState({ status: "error", gitAvailable: false, commits: [] });
+					return;
+				}
+				const commits = res.data.commits ?? [];
+				setHistoryState({ status: "ok", gitAvailable: res.data.gitAvailable !== false, commits });
+				setSelectedCommit((prev) => (prev && commits.some((c) => c.hash === prev) ? prev : commits[0]?.hash ?? null));
+			}, []);
+
+			useEffect(() => {
+				if (isMemory && mode === "history") loadHistory(memoryName);
+			}, [isMemory, mode, memoryName, loadHistory]);
+
+			useEffect(() => {
+				if (!isMemory || mode !== "history" || !selectedCommit) return void 0;
+				let active = true;
+				setConfirmRollback(false);
+				setDiffState({ status: "loading", text: "" });
+				apiJson(`${POD_MEMORY_DIFF_ROUTE}?commit=${encodeURIComponent(selectedCommit)}&name=${encodeURIComponent(memoryName)}`).then((res) => {
+					if (!active) return;
+					if (res.ok) setDiffState({ status: "ok", text: res.data.diff ?? "" });
+					else setDiffState({ status: "error", text: "" });
+				});
+				return () => { active = false; };
+			}, [isMemory, mode, selectedCommit, memoryName]);
+
 			// 从搜索结果打开时，用 CSS Custom Highlight 标出关键词（不改渲染出来的 DOM），并滚到第一处
 			const termsKey = (doc?.terms ?? []).join("\n");
 			useEffect(() => {
 				const registry = globalThis.CSS?.highlights;
 				const root = bodyRef.current;
 				const terms = termsKey === "" ? [] : termsKey.split("\n");
-				if (registry === undefined || typeof Highlight !== "function" || root === null || terms.length === 0 || typeof doc?.text !== "string") return void 0;
+				if (mode !== "preview" || registry === undefined || typeof Highlight !== "function" || root === null || terms.length === 0 || typeof doc?.text !== "string") return void 0;
 				const ranges = [];
 				const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 				for (let node = walker.nextNode(); node !== null && ranges.length < 500; node = walker.nextNode()) {
@@ -4288,19 +4555,108 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				const top = ranges[0].getBoundingClientRect().top - root.getBoundingClientRect().top;
 				if (top > root.clientHeight * 0.6) root.scrollTop += top - root.clientHeight / 3;
 				return () => registry.delete("cc-find");
-			}, [doc?.path, doc?.text, termsKey]);
+			}, [doc?.path, doc?.text, termsKey, mode]);
+
 			useEffect(() => {
 				if (doc === null) return void 0;
 				const onKey = (event) => {
+					const tag = event.target?.tagName;
+					const typing = tag === "TEXTAREA" || tag === "INPUT" || event.target?.isContentEditable;
 					if (event.key === "Escape") onClose();
-					else if (event.key === "ArrowLeft" && nav?.prev) onOpen(nav.prev);
-					else if (event.key === "ArrowRight" && nav?.next) onOpen(nav.next);
+					else if (!typing && event.key === "ArrowLeft" && nav?.prev) onOpen(nav.prev);
+					else if (!typing && event.key === "ArrowRight" && nav?.next) onOpen(nav.next);
 				};
 				document.addEventListener("keydown", onKey, true);
 				return () => document.removeEventListener("keydown", onKey, true);
 			}, [doc, onClose, onOpen, nav?.prev, nav?.next]);
+
 			if (doc === null) return null;
-			const body = doc.error ? h("p", { className: "cc-reader-note" }, "读取失败，稍后再试") : doc.text === null ? h("p", { className: "cc-reader-note" }, "正在读取…") : h("div", { className: "cc-md" }, h(MdBlocks, { blocks }));
+
+			const handleSave = async () => {
+				if (!memoryName || saving) return;
+				setSaving(true);
+				setNotice(null);
+				const res = await apiJson(POD_MEMORY_SAVE_ROUTE, {
+					method: "POST",
+					body: JSON.stringify({
+						name: memoryName,
+						text: draft,
+						expectedHash: meta?.hash ?? null,
+						message: commitNote.trim(),
+						redact: true
+					})
+				});
+				setSaving(false);
+				if (res.status === 409 && res.data?.conflict) {
+					setNotice({
+						tone: "warn",
+						text: res.data.error || "文件在你编辑期间被更新过，请先载入最新版本再保存。",
+						conflict: { currentText: res.data.currentText, currentHash: res.data.currentHash }
+					});
+					return;
+				}
+				if (!res.ok) {
+					setNotice({ tone: "error", text: res.data?.error || "保存失败，请稍后重试。" });
+					return;
+				}
+				const savedText = res.data.text ?? draft;
+				setDraft(savedText);
+				setCommitNote("");
+				setMeta((cur) => ({ ...(cur ?? {}), hash: res.data.hash, budget: res.data.budget ?? cur?.budget ?? null, secrets: [] }));
+				onDocUpdated?.(`memory/${memoryName}`, savedText);
+				corpusCache = null;
+				memoryCache = null;
+				const redMsg = res.data.redactedCount > 0 ? `（已自动脱敏 ${res.data.redactedCount} 处疑似密钥）` : "";
+				setNotice({ tone: "ok", text: `已保存并写入 Git 演化记录${redMsg}` });
+			};
+
+			const handleArchive = async () => {
+				if (archiving) return;
+				setArchiving(true);
+				setNotice(null);
+				const res = await apiJson(POD_MEMORY_ARCHIVE_ROUTE, { method: "POST", body: JSON.stringify({ targetLines: 160 }) });
+				setArchiving(false);
+				if (!res.ok) {
+					setNotice({ tone: "error", text: res.data?.error || "归档失败" });
+					return;
+				}
+				if (res.data.movedCount === 0) {
+					setNotice({ tone: "info", text: "INDEX.md 当前已在合理预算内，无需归档。" });
+					return;
+				}
+				setDraft(res.data.text);
+				setMeta((cur) => ({ ...(cur ?? {}), hash: res.data.hash, budget: res.data.budget }));
+				onDocUpdated?.("memory/INDEX.md", res.data.text);
+				corpusCache = null;
+				setNotice({ tone: "ok", text: `已将 ${res.data.movedCount} 条旧条目安全归档至 memory/archive.md 并记录提交。` });
+			};
+
+			const handleRollback = async () => {
+				if (!memoryName || !selectedCommit || rollingBack) return;
+				if (!confirmRollback) {
+					setConfirmRollback(true);
+					return;
+				}
+				setRollingBack(true);
+				const res = await apiJson(POD_MEMORY_ROLLBACK_ROUTE, {
+					method: "POST",
+					body: JSON.stringify({ name: memoryName, commit: selectedCommit })
+				});
+				setRollingBack(false);
+				setConfirmRollback(false);
+				if (!res.ok) {
+					setNotice({ tone: "error", text: res.data?.error || "回滚失败" });
+					return;
+				}
+				setDraft(res.data.text);
+				setMeta((cur) => ({ ...(cur ?? {}), hash: res.data.hash, budget: res.data.budget ?? cur?.budget ?? null }));
+				onDocUpdated?.(`memory/${memoryName}`, res.data.text);
+				corpusCache = null;
+				memoryCache = null;
+				setNotice({ tone: "ok", text: `已回滚至 ${res.data.restoredFrom}（保留了新的还原提交，可随时再切回）。` });
+				loadHistory(memoryName);
+			};
+
 			const step = (target, label, icon) => h("button", {
 				type: "button",
 				className: "cc-reader-step",
@@ -4309,19 +4665,115 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				title: target === null ? label : `${label}：${target.label}`,
 				onClick: () => target && onOpen(target)
 			}, icon);
-			return ReactDOM.createPortal(h("div", { className: "cc-reader-mask", onPointerDown: (event) => {
+
+			let content = null;
+			if (mode === "edit" && isMemory) {
+				content = h("div", { className: "cc-wb-editor" },
+					h("textarea", {
+						className: "cc-wb-textarea",
+						value: draft,
+						spellCheck: false,
+						"aria-label": `编辑 ${memoryName}`,
+						onChange: (event) => setDraft(event.target.value)
+					}),
+					h("div", { className: "cc-wb-editor-foot" },
+						h("input", {
+							type: "text",
+							className: "cc-wb-input",
+							value: commitNote,
+							placeholder: "可选：修改说明（写入 Git 演化历史）",
+							onChange: (event) => setCommitNote(event.target.value)
+						}),
+						h("button", { type: "button", className: "cc-wb-btn", onClick: () => { setDraft(doc.text ?? ""); setMode("preview"); } }, "取消"),
+						h("button", { type: "button", className: "cc-wb-btn cc-wb-btn-primary", disabled: saving, onClick: handleSave }, saving ? "保存中…" : "保存（自动脱敏）")));
+			} else if (mode === "history" && isMemory) {
+				if (historyState.status === "loading") {
+					content = h("p", { className: "cc-reader-note" }, "正在读取 Git 记忆演化记录…");
+				} else if (!historyState.gitAvailable) {
+					content = h("p", { className: "cc-reader-note" }, "当前宿主机未检测到 git，无法显示记忆演化历史。");
+				} else if (historyState.commits.length === 0) {
+					content = h("p", { className: "cc-reader-note" }, "该文件还没有 Git 提交记录，保存一次修改后即可查看演化历史。");
+				} else {
+					const activeCommit = historyState.commits.find((c) => c.hash === selectedCommit) ?? historyState.commits[0];
+					content = h("div", { className: "cc-wb-history" },
+						h("div", { className: "cc-wb-commits" },
+							historyState.commits.map((c) => h("button", {
+								key: c.hash,
+								type: "button",
+								className: "cc-wb-commit",
+								"aria-current": c.hash === selectedCommit ? "true" : undefined,
+								onClick: () => setSelectedCommit(c.hash)
+							},
+								h("b", null, c.message || "(无说明)"),
+								h("small", null, `${c.shortHash} · ${(c.date ?? "").slice(0, 16).replace("T", " ")}`)))),
+						h("div", { className: "cc-wb-diff-pane" },
+							activeCommit ? h("div", { className: "cc-wb-diff-head" },
+								h("span", null, `${activeCommit.shortHash} · ${activeCommit.message}`),
+								h("button", {
+									type: "button",
+									className: confirmRollback ? "cc-wb-btn cc-wb-btn-danger" : "cc-wb-btn",
+									disabled: rollingBack,
+									onClick: handleRollback
+								}, rollingBack ? "回滚中…" : confirmRollback ? "再次点击确认回滚" : "回滚到此版本")) : null,
+							diffState.status === "loading"
+								? h("p", { className: "cc-reader-note" }, "正在加载 Diff…")
+								: diffLines.length === 0
+									? h("p", { className: "cc-reader-note" }, "该提交无文本差异。")
+									: h("pre", { className: "cc-wb-diff" },
+										diffLines.map((line, i) => h("span", { key: i, className: "cc-diff-line", "data-kind": line.kind }, `${line.text}\n`)))));
+				}
+			} else {
+				content = doc.error
+					? h("p", { className: "cc-reader-note" }, "读取失败，稍后再试")
+					: doc.text === null
+						? h("p", { className: "cc-reader-note" }, "正在读取…")
+						: h("div", { className: "cc-md" }, h(MdBlocks, { blocks }));
+			}
+
+			return ReactDOM.createPortal(h("div", { className: `cc-reader-mask${isMemory ? " cc-mask-top" : ""}`, onPointerDown: (event) => {
 				if (event.target === event.currentTarget) onClose();
 			} },
-				h("section", { className: "cc-reader", role: "dialog", "aria-modal": true, "aria-label": doc.title },
+				h("section", { className: `cc-reader${isMemory ? " cc-reader-wide" : ""}`, role: "dialog", "aria-modal": true, "aria-label": doc.title },
 					h("header", null,
 						h("b", null, doc.title),
-						h("small", null, `${doc.path} · 只读`),
-						nav.total > 1 ? h("div", { className: "cc-reader-nav", role: "group", "aria-label": "切换" },
-							step(nav.prev, nav.prevLabel, "‹"),
-							h("span", null, `${nav.position} / ${nav.total}`),
-							step(nav.next, nav.nextLabel, "›")) : null,
+						h("small", null, isMemory ? `${doc.path} · 记忆工作台（0600 原子写盘 + 脱敏）` : `${doc.path} · 只读`),
+						isMemory
+							? h("div", { className: "cc-wb-tabs", role: "tablist", "aria-label": "记忆模式", style: { gridRow: "1 / 3", gridColumn: 2 } },
+								[["preview", "预览"], ["edit", "编辑"], ["history", "演化"]].map(([id, label]) => h("button", {
+									key: id,
+									type: "button",
+									role: "tab",
+									"aria-selected": mode === id,
+									onClick: () => { setMode(id); setNotice(null); }
+								}, label)))
+							: nav.total > 1 ? h("div", { className: "cc-reader-nav", role: "group", "aria-label": "切换" },
+								step(nav.prev, nav.prevLabel, "‹"),
+								h("span", null, `${nav.position} / ${nav.total}`),
+								step(nav.next, nav.nextLabel, "›")) : null,
 						h("button", { type: "button", className: "cc-icon-btn cc-reader-close", "aria-label": "关闭", title: "关闭", onClick: onClose }, "×")),
-					h("div", { ref: bodyRef, className: "cc-reader-body" }, body))), document.body);
+					isMemory && memoryName === "INDEX.md" && meta?.budget ? h(BudgetGauge, { budget: meta.budget, onArchive: handleArchive, archiving }) : null,
+					isMemory && (meta?.secrets?.length ?? 0) > 0
+						? h("div", { className: "cc-wb-banner", "data-tone": "critical" },
+							h("span", null, `安全提示：本文件检测到 ${meta.secrets.length} 处疑似明文密钥，切换到「编辑」直接点保存即可自动脱敏。`),
+							h("button", { type: "button", className: "cc-wb-btn", onClick: () => setMode("edit") }, "去脱敏保存"))
+						: null,
+					notice
+						? h("div", { className: "cc-wb-banner", "data-tone": notice.tone },
+							h("span", null, notice.text),
+							notice.conflict
+								? h("button", {
+									type: "button",
+									className: "cc-wb-btn",
+									onClick: () => {
+										setDraft(notice.conflict.currentText);
+										setMeta((cur) => ({ ...(cur ?? {}), hash: notice.conflict.currentHash }));
+										onDocUpdated?.(`memory/${memoryName}`, notice.conflict.currentText);
+										setNotice({ tone: "info", text: "已载入最新版本，请重新核对后再保存。" });
+									}
+								}, "载入最新版本")
+								: null)
+						: null,
+					h("div", { ref: bodyRef, className: "cc-reader-body" }, content))), document.body);
 		}
 
 		async function listFolder(files, sessionId, folder) {
@@ -4441,6 +4893,368 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 						hits.length > 0 ? h("ul", { className: "cc-find-list" }, hits.map(hitRow)) : null))), document.body);
 		}
 
+		/** Pod 控制台：集中提供「记忆治理 / 健康巡检 Sentinel / 无状态场景预设包 / 外部 IM 桥接」。 */
+		function PodConsole({ open, initialTab = "memory", onClose, onOpenMemory }) {
+			const [tab, setTab] = useState(initialTab);
+			const [memOverview, setMemOverview] = useState(null);
+			const [memLoading, setMemLoading] = useState(false);
+			const [archiving, setArchiving] = useState(false);
+			const [sentinel, setSentinel] = useState(null);
+			const [sentinelLoading, setSentinelLoading] = useState(false);
+			const [presets, setPresets] = useState([]);
+			const [presetText, setPresetText] = useState("");
+			const [presetPreview, setPresetPreview] = useState(null);
+			const [presetOverwrite, setPresetOverwrite] = useState(false);
+			const [bridge, setBridge] = useState(null);
+			const [bridgeForm, setBridgeForm] = useState({ provider: "feishu", enabled: false, webhookUrl: "", secret: "", events: ["sentinel_alert", "manual"] });
+			const [busy, setBusy] = useState(false);
+			const [msg, setMsg] = useState(null); // { tone, text }
+
+			useEffect(() => {
+				if (open) {
+					setTab(initialTab);
+					setMsg(null);
+				}
+			}, [open, initialTab]);
+
+			useEffect(() => {
+				if (!open) return void 0;
+				const onKey = (event) => {
+					if (event.key === "Escape" && !event.isComposing) onClose();
+				};
+				document.addEventListener("keydown", onKey, true);
+				return () => document.removeEventListener("keydown", onKey, true);
+			}, [open, onClose]);
+
+			const loadMemoryOverview = useCallback(async () => {
+				setMemLoading(true);
+				const res = await apiJson(POD_MEMORY_OVERVIEW_ROUTE);
+				setMemLoading(false);
+				if (res.ok) setMemOverview(res.data);
+				else setMsg({ tone: "error", text: res.data?.error || "读取记忆概览失败" });
+			}, []);
+
+			const loadSentinel = useCallback(async () => {
+				setSentinelLoading(true);
+				const res = await apiJson(POD_SENTINEL_ROUTE);
+				setSentinelLoading(false);
+				if (res.ok) setSentinel(res.data);
+				else setMsg({ tone: "error", text: res.data?.error || "运行 Sentinel 巡检失败" });
+			}, []);
+
+			const loadPresets = useCallback(async () => {
+				const res = await apiJson(POD_PRESETS_LIST_ROUTE);
+				if (res.ok) setPresets(res.data.presets ?? []);
+			}, []);
+
+			const loadBridge = useCallback(async () => {
+				const res = await apiJson(POD_BRIDGE_STATUS_ROUTE);
+				if (res.ok && res.data?.bridge) {
+					const b = res.data.bridge;
+					setBridge(b);
+					setBridgeForm({
+						provider: b.provider || "feishu",
+						enabled: Boolean(b.enabled),
+						webhookUrl: "",
+						secret: "",
+						events: Array.isArray(b.events) && b.events.length > 0 ? b.events : ["sentinel_alert", "manual"]
+					});
+				}
+			}, []);
+
+			useEffect(() => {
+				if (!open) return;
+				setMsg(null);
+				if (tab === "memory") loadMemoryOverview();
+				else if (tab === "sentinel") loadSentinel();
+				else if (tab === "presets") loadPresets();
+				else if (tab === "bridge") loadBridge();
+			}, [open, tab, loadMemoryOverview, loadSentinel, loadPresets, loadBridge]);
+
+			if (!open) return null;
+
+			const handleArchive = async () => {
+				setArchiving(true);
+				const res = await apiJson(POD_MEMORY_ARCHIVE_ROUTE, { method: "POST", body: JSON.stringify({ targetLines: 160 }) });
+				setArchiving(false);
+				if (!res.ok) {
+					setMsg({ tone: "error", text: res.data?.error || "归档失败" });
+					return;
+				}
+				setMsg({
+					tone: "ok",
+					text: res.data.movedCount > 0 ? `已归档 ${res.data.movedCount} 条旧条目至 memory/archive.md` : "INDEX.md 当前已在预算内，无需归档"
+				});
+				loadMemoryOverview();
+			};
+
+			const handlePushSentinelToIm = async () => {
+				setBusy(true);
+				const res = await apiJson(POD_BRIDGE_NOTIFY_ROUTE, { method: "POST", body: JSON.stringify({ kind: "sentinel" }) });
+				setBusy(false);
+				setMsg(res.ok
+					? { tone: "ok", text: `已通过 ${res.data.provider} 发送 Sentinel 巡检简报` }
+					: { tone: "error", text: res.data?.error || "发送失败，请先在「外部 IM 桥接」中配置并启用 Webhook" });
+			};
+
+			const handleExportPreset = async () => {
+				setBusy(true);
+				const res = await apiJson(POD_PRESETS_EXPORT_ROUTE, { method: "POST", body: JSON.stringify({ includeGlobalAgents: true }) });
+				setBusy(false);
+				if (!res.ok) {
+					setMsg({ tone: "error", text: res.data?.error || "导出失败" });
+					return;
+				}
+				try {
+					const blob = new Blob([res.data.markdown], { type: "text/markdown;charset=utf-8" });
+					const url = URL.createObjectURL(blob);
+					const a = document.createElement("a");
+					a.href = url;
+					a.download = res.data.filename || "dsh-pod-preset.md";
+					document.body.appendChild(a);
+					a.click();
+					a.remove();
+					setTimeout(() => URL.revokeObjectURL(url), 1000);
+				} catch {
+					setPresetText(res.data.markdown);
+				}
+				const red = res.data.redactedCount > 0 ? `，自动脱敏 ${res.data.redactedCount} 处凭据` : "";
+				setMsg({ tone: "ok", text: `已导出无状态预设包 ${res.data.filename}（含 ${res.data.modules.length} 个模块准则${red}，不含任何个人记忆与密钥）` });
+			};
+
+			const handleImportPreset = async (markdown, dryRun) => {
+				setBusy(true);
+				const res = await apiJson(POD_PRESETS_IMPORT_ROUTE, {
+					method: "POST",
+					body: JSON.stringify({ markdown, dryRun, overwrite: presetOverwrite, applyGlobalAgents: false })
+				});
+				setBusy(false);
+				if (!res.ok) {
+					setPresetPreview(null);
+					setMsg({ tone: "error", text: (res.data?.errors ?? [res.data?.error || "校验失败"]).join("；") });
+					return;
+				}
+				if (dryRun) {
+					setPresetPreview(res.data);
+					setMsg({ tone: "info", text: `校验通过：${res.data.pack.title}（预览 ${res.data.actions.length} 项动作，定时任务默认暂停）` });
+				} else {
+					setPresetPreview(null);
+					setMsg({ tone: "ok", text: `已导入「${res.data.pack.title}」，所有定时任务均处于暂停态（presets-routines.paused.json）` });
+				}
+			};
+
+			const handleSaveBridge = async () => {
+				setBusy(true);
+				const res = await apiJson(POD_BRIDGE_CONFIG_ROUTE, {
+					method: "POST",
+					body: JSON.stringify(bridgeForm)
+				});
+				setBusy(false);
+				if (!res.ok) {
+					setMsg({ tone: "error", text: res.data?.error || "保存失败" });
+					return;
+				}
+				setBridge(res.data.bridge);
+				setBridgeForm((cur) => ({ ...cur, webhookUrl: "", secret: "" }));
+				setMsg({ tone: "ok", text: "外部 IM 桥接配置已保存（0600 隔离存储，不进入工作区与记忆）" });
+			};
+
+			const handleTestBridge = async () => {
+				setBusy(true);
+				const res = await apiJson(POD_BRIDGE_TEST_ROUTE, { method: "POST" });
+				setBusy(false);
+				setMsg(res.ok
+					? { tone: "ok", text: `测试消息发送成功（${res.data.provider} · HTTP ${res.data.httpStatus}）` }
+					: { tone: "error", text: res.data?.error || "连通测试失败" });
+			};
+
+			const toggleBridgeEvent = (ev) => {
+				setBridgeForm((cur) => {
+					const has = cur.events.includes(ev);
+					return { ...cur, events: has ? cur.events.filter((x) => x !== ev) : [...cur.events, ev] };
+				});
+			};
+
+			let panel = null;
+			if (tab === "memory") {
+				panel = memLoading && !memOverview
+					? h("p", { className: "cc-reader-note" }, "正在读取记忆概览…")
+					: h("div", { className: "cc-console-body" },
+						memOverview?.budget ? h(BudgetGauge, { budget: memOverview.budget, onArchive: handleArchive, archiving }) : null,
+						h("div", { className: "cc-console-row" },
+							h("span", { style: { fontSize: "12px", opacity: 0.72 } },
+								memOverview?.git?.available
+									? `Git 演化库已就绪 · 累计 ${memOverview.git.commitCount} 次提交${memOverview.git.dirty ? "（含未拍快照的新改动）" : ""}`
+									: "当前宿主机未检测到 git（仍可正常编辑与脱敏）"),
+							h("button", { type: "button", className: "cc-wb-btn", onClick: loadMemoryOverview }, "刷新")),
+						h("div", { className: "cc-console-grid" },
+							(memOverview?.files ?? []).map((f) => h("div", { key: f.name, className: "cc-console-card" },
+								h("div", { className: "cc-console-row" },
+									h("div", null,
+										h("b", { style: { fontSize: "13px", marginRight: "8px" } }, f.name === "INDEX.md" ? "记忆索引 (INDEX.md)" : f.name),
+										f.secretCount > 0 ? h("span", { className: "cc-badge", "data-tone": "critical" }, `${f.secretCount} 处疑似密钥`) : null),
+									h("div", { className: "cc-console-row" },
+										h("small", { style: { opacity: 0.65 } }, `${f.lines} 行 · ${(f.bytes / 1024).toFixed(1)} KB`),
+										h("button", {
+											type: "button",
+											className: "cc-wb-btn",
+											onClick: () => {
+												onClose();
+												onOpenMemory({
+													path: `memory/${f.name}`,
+													label: f.name === "INDEX.md" ? "记忆索引" : f.name.replace(/\.md$/, ""),
+													kind: "memory",
+													files: (memOverview?.files ?? []).map((x) => ({
+														path: `memory/${x.name}`,
+														label: x.name === "INDEX.md" ? "记忆索引" : x.name.replace(/\.md$/, "")
+													}))
+												});
+											}
+										}, "预览 / 编辑 / 演化")))))));
+			} else if (tab === "sentinel") {
+				const meta = sentinelStatusMeta(sentinel?.status);
+				panel = sentinelLoading && !sentinel
+					? h("p", { className: "cc-reader-note" }, "正在运行零 LLM 只读巡检…")
+					: h("div", { className: "cc-console-body" },
+						h("div", { className: "cc-console-card" },
+							h("div", { className: "cc-console-row" },
+								h("div", { className: "cc-console-row" },
+									h("span", { className: "cc-badge", "data-tone": meta.tone }, meta.label),
+									h("b", { style: { fontSize: "13px" } }, "Sentinel 零模型健康巡检"),
+									sentinel?.scannedAt ? h("small", { style: { opacity: 0.6 } }, sentinel.scannedAt.slice(0, 19).replace("T", " ")) : null),
+								h("div", { className: "cc-console-row" },
+									h("button", { type: "button", className: "cc-wb-btn", disabled: sentinelLoading, onClick: loadSentinel }, sentinelLoading ? "扫描中…" : "重新巡检"),
+									h("button", { type: "button", className: "cc-wb-btn cc-wb-btn-primary", disabled: busy, onClick: handlePushSentinelToIm }, "推送简报到 IM"))),
+							sentinel?.summary
+								? h("small", { style: { opacity: 0.72 } },
+									`高危 ${sentinel.summary.critical} · 异常 ${sentinel.summary.error} · 警告 ${sentinel.summary.warn} · 提示 ${sentinel.summary.info}（已扫描近 7 天 ${sentinel.ledgerScannedFiles ?? 0} 份账本）`)
+								: null),
+						(sentinel?.issues ?? []).length === 0
+							? h("p", { className: "cc-reader-note" }, "所有检查项健康，未发现异常。")
+							: h("div", { className: "cc-console-grid" },
+								(sentinel?.issues ?? []).map((issue) => h("div", { key: issue.id, className: "cc-console-card" },
+									h("div", { className: "cc-console-row" },
+										h("b", { style: { fontSize: "12.5px" } }, issue.title),
+										h("span", { className: "cc-badge", "data-tone": issue.severity }, issue.severity.toUpperCase())),
+									issue.detail ? h("small", { style: { opacity: 0.78, lineHeight: 1.5 } }, issue.detail) : null))));
+			} else if (tab === "presets") {
+				panel = h("div", { className: "cc-console-body" },
+					h("div", { className: "cc-console-card" },
+						h("div", { className: "cc-console-row" },
+							h("div", null,
+								h("b", { style: { fontSize: "13px", display: "block" } }, "导出无状态场景预设包（单文件 Markdown）"),
+								h("small", { style: { opacity: 0.7 } }, "仅导出模块与全局准则；自动脱敏密钥并抹去本机用户名路径，绝不含个人记忆与日志。")),
+							h("button", { type: "button", className: "cc-wb-btn cc-wb-btn-primary", disabled: busy, onClick: handleExportPreset }, "导出 .md 模板"))),
+					h("div", { className: "cc-console-grid" },
+						h("b", { style: { fontSize: "12.5px", opacity: 0.8 } }, "内置场景预设包（导入后定时任务一律默认暂停）"),
+						presets.map((p) => h("div", { key: p.id, className: "cc-console-card" },
+							h("div", { className: "cc-console-row" },
+								h("div", null,
+									h("b", { style: { fontSize: "13px" } }, p.title),
+									h("small", { style: { display: "block", opacity: 0.7 } }, p.description)),
+								h("div", { className: "cc-console-row" },
+									h("button", {
+										type: "button",
+										className: "cc-wb-btn",
+										onClick: () => { setPresetText(p.markdown); handleImportPreset(p.markdown, true); }
+									}, "载入并预览")))))),
+					h("div", { className: "cc-console-card" },
+						h("b", { style: { fontSize: "12.5px" } }, "导入自定义 Markdown 预设包"),
+						h("textarea", {
+							className: "cc-wb-textarea",
+							style: { minHeight: "150px" },
+							value: presetText,
+							placeholder: "粘贴 dsh-pod-preset/v1 格式的 Markdown 预设包，或点击上方内置预设包的「载入并预览」…",
+							onChange: (event) => { setPresetText(event.target.value); setPresetPreview(null); }
+						}),
+						h("div", { className: "cc-console-row" },
+							h("label", { style: { fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px", cursor: "pointer" } },
+								h("input", { type: "checkbox", checked: presetOverwrite, onChange: (e) => setPresetOverwrite(e.target.checked) }),
+								"覆盖已存在的模块 AGENTS.md（默认只建缺失）"),
+							h("div", { className: "cc-console-row" },
+								h("button", { type: "button", className: "cc-wb-btn", disabled: busy || !presetText.trim(), onClick: () => handleImportPreset(presetText, true) }, "安全校验预览"),
+								h("button", { type: "button", className: "cc-wb-btn cc-wb-btn-primary", disabled: busy || !presetPreview, onClick: () => handleImportPreset(presetText, false) }, "确认导入（定时默认暂停）"))),
+						presetPreview
+							? h("div", { style: { fontSize: "12px", opacity: 0.85, display: "grid", gap: "4px" } },
+								h("b", null, `将执行 ${presetPreview.actions.length} 项操作：`),
+								presetPreview.actions.map((a, idx) => h("span", { key: idx }, `· [${a.op}] ${a.path}${a.count ? `（${a.count} 条暂停态定时）` : ""}`)))
+							: null));
+			} else if (tab === "bridge") {
+				const providers = bridge?.providers ?? [];
+				const activeProvider = providers.find((p) => p.id === bridgeForm.provider);
+				panel = h("div", { className: "cc-console-body" },
+					h("div", { className: "cc-console-card" },
+						h("div", { className: "cc-console-row" },
+							h("b", { style: { fontSize: "13px" } }, "外部 IM 机器人桥接"),
+							h("span", { className: "cc-badge", "data-tone": bridge?.enabled ? "ok" : "warn" },
+								bridge?.enabled ? "已启用" : bridge?.configured ? "已配置（未启用）" : "未配置")),
+						h("small", { style: { opacity: 0.72 } },
+							"支持飞书/Lark、企业微信、钉钉、Slack、Discord 与自定义 HTTPS Webhook。凭据独立存于 ~/.dsh/pod-im-bridge.json（0600），外发正文强制密钥脱敏。"),
+						h("div", { className: "cc-form-field" },
+							h("label", null, "通道类型"),
+							h("select", {
+								className: "cc-wb-input",
+								value: bridgeForm.provider,
+								onChange: (e) => setBridgeForm((cur) => ({ ...cur, provider: e.target.value }))
+							}, providers.map((p) => h("option", { key: p.id, value: p.id }, p.label)))),
+						h("div", { className: "cc-form-field" },
+							h("label", null, `Webhook URL（仅允许公网 HTTPS${bridge?.webhookMask ? ` · 当前：${bridge.webhookMask}` : ""}）`),
+							h("input", {
+								type: "password",
+								className: "cc-wb-input",
+								value: bridgeForm.webhookUrl,
+								placeholder: bridge?.configured ? "留空则保留已保存的 Webhook URL；输入新值将覆盖" : (activeProvider?.placeholder ?? "https://..."),
+								onChange: (e) => setBridgeForm((cur) => ({ ...cur, webhookUrl: e.target.value }))
+							})),
+						activeProvider?.supportsSecret
+							? h("div", { className: "cc-form-field" },
+								h("label", null, `可选签名密钥 Secret（HMAC-SHA256${bridge?.hasSecret ? " · 已配置" : ""}）`),
+								h("input", {
+									type: "password",
+									className: "cc-wb-input",
+									value: bridgeForm.secret,
+									placeholder: bridge?.hasSecret ? "留空则保留现有签名密钥" : "如机器人开启了签名校验，请填写 Secret",
+									onChange: (e) => setBridgeForm((cur) => ({ ...cur, secret: e.target.value }))
+								}))
+							: null,
+						h("div", { className: "cc-check-row" },
+							h("label", null,
+								h("input", { type: "checkbox", checked: bridgeForm.enabled, onChange: (e) => setBridgeForm((cur) => ({ ...cur, enabled: e.target.checked })) }),
+								"启用外发推送"),
+							h("label", null,
+								h("input", { type: "checkbox", checked: bridgeForm.events.includes("sentinel_alert"), onChange: () => toggleBridgeEvent("sentinel_alert") }),
+								"Sentinel 巡检告警"),
+							h("label", null,
+								h("input", { type: "checkbox", checked: bridgeForm.events.includes("manual"), onChange: () => toggleBridgeEvent("manual") }),
+								"手动推送"),
+							h("label", null,
+								h("input", { type: "checkbox", checked: bridgeForm.events.includes("digest"), onChange: () => toggleBridgeEvent("digest") }),
+								"每日摘要")),
+						h("div", { className: "cc-console-row" },
+							h("button", { type: "button", className: "cc-wb-btn", disabled: busy || !bridge?.configured, onClick: handleTestBridge }, "发送测试消息"),
+							h("button", { type: "button", className: "cc-wb-btn cc-wb-btn-primary", disabled: busy, onClick: handleSaveBridge }, busy ? "保存中…" : "保存配置"))));
+			}
+
+			return ReactDOM.createPortal(h("div", { className: "cc-reader-mask cc-mask-top", onPointerDown: (event) => {
+				if (event.target === event.currentTarget) onClose();
+			} },
+				h("section", { className: "cc-reader cc-console", role: "dialog", "aria-modal": true, "aria-label": "Pod 控制台" },
+					h("header", null,
+						h("b", null, "Pod 控制台"),
+						h("small", null, "记忆演化 · Sentinel 零模型巡检 · 无状态预设包 · 外部 IM 桥接"),
+						h("div", { className: "cc-wb-tabs", role: "tablist", "aria-label": "控制台页签", style: { gridRow: "1 / 3", gridColumn: 2 } },
+							CONSOLE_TABS.map((t) => h("button", {
+								key: t.id,
+								type: "button",
+								role: "tab",
+								"aria-selected": tab === t.id,
+								onClick: () => setTab(t.id)
+							}, t.label))),
+						h("button", { type: "button", className: "cc-icon-btn cc-reader-close", "aria-label": "关闭", title: "关闭", onClick: onClose }, "×")),
+					msg ? h("div", { className: "cc-wb-banner", "data-tone": msg.tone }, h("span", null, msg.text)) : null,
+					panel)), document.body);
+		}
+
 		function SideFoot({ wide, theme, subscribeTheme, openSettings, files, useSessions }) {
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
 			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
@@ -4454,6 +5268,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const [doc, setDoc] = useState(null);
 			const [finder, setFinder] = useState(null); // { open, scope, query }；关掉阅读页后回到同一次搜索
 			const [corpus, setCorpus] = useState({ status: "loading", docs: [] });
+			const [consoleOpen, setConsoleOpen] = useState(false);
 			const finderOpen = finder?.open === true;
 			const probe = (onGate) => {
 				let open = true;
@@ -4516,6 +5331,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			}, [finderOpen, routerId, files]);
 			const closeFinder = useCallback(() => setFinder((current) => current === null ? null : { ...current, open: false, query: "" }), []);
 			const changeFinder = useCallback((patch) => setFinder((current) => current === null ? current : { ...current, ...patch }), []);
+			const handleDocUpdated = useCallback((targetPath, nextText) => {
+				setDoc((current) => current?.path === targetPath ? { ...current, text: nextText, error: false } : current);
+			}, []);
 			if (wide === false) return null;
 			const owner = ownerIdentity(profileName, gate);
 			const dark = scheme === "dark";
@@ -4540,8 +5358,16 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			};
 			const openDoc = (file) => {
 				const sessionId = routerId ?? knownRouterId;
+				const memName = memoryFileNameFromPath(file.path);
 				setMenuAnchor(null);
 				setDoc((current) => ({ kind: file.kind ?? current?.kind, files: file.files ?? current?.files ?? [], terms: file.terms ?? current?.terms ?? [], title: file.label, path: file.path, text: null, error: false }));
+				if (memName !== null) {
+					apiJson(`${POD_MEMORY_FILE_ROUTE}?name=${encodeURIComponent(memName)}`).then((res) => {
+						if (res.ok) setDoc((current) => current?.path === file.path ? { ...current, text: res.data.text } : current);
+						else setDoc((current) => current?.path === file.path ? { ...current, error: true } : current);
+					});
+					return;
+				}
 				files.read(sessionId, file.path, {}).then((result) => {
 					const page = unwrap(result, `读 ${file.path}`);
 					setDoc((current) => current?.path === file.path ? { ...current, text: page.text } : current);
@@ -4557,6 +5383,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				search: () => {
 					setMenuAnchor(null);
 					setFinder({ open: true, scope: menuView === "ledger" || menuView === "memory" ? menuView : "all", query: "" });
+				},
+				console: () => {
+					setMenuAnchor(null);
+					setConsoleOpen(true);
 				},
 				back: () => setMenuView("main"),
 				settings: () => openSettings?.(),
@@ -4603,13 +5433,19 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 						openDoc({ path: hit.path, label: hit.label, kind: "search", files: hits.map(({ path, label, hint }) => ({ path, label, hint })), terms });
 					}
 				}),
+				h(PodConsole, {
+					open: consoleOpen,
+					onClose: () => setConsoleOpen(false),
+					onOpenMemory: openDoc
+				}),
 				h(ReadOnlyReader, {
 					doc,
 					onClose: () => {
 						if (doc?.kind === "search") setFinder((current) => current === null ? null : { ...current, open: true });
 						setDoc(null);
 					},
-					onOpen: openDoc
+					onOpen: openDoc,
+					onDocUpdated: handleDocUpdated
 				}));
 		}
 

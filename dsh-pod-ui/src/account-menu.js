@@ -55,8 +55,9 @@ export function accountMenuItems({ skin, gate }) {
 	const items = [
 		{ id: "theme", label: "主题", hint: SKIN_LABELS[normalizeSkin(skin)], submenu: true, keepOpen: true },
 		{ id: "ledger", label: "每日账本", hint: "最近 7 天，只读", submenu: true, keepOpen: true },
-		{ id: "memory", label: "最近记忆", hint: "长期记忆，只读", submenu: true, keepOpen: true },
+		{ id: "memory", label: "最近记忆", hint: "长期记忆 · 编辑与演化", submenu: true, keepOpen: true },
 		{ id: "search", label: "搜索账本和记忆", hint: "按关键词查找" },
+		{ id: "console", label: "Pod 控制台", hint: "预算 · 巡检 · 预设 · IM" },
 		{ id: "settings", label: "设置", hint: "个人资料、模型、插件等" },
 		"sep",
 		{ id: "password", label: "修改密码", hint: passwordHint, disabled: !ready }

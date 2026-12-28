@@ -58,11 +58,11 @@ test("host half registers a read-only GET route with the resolved config", async
 	const routes = [];
 	const ctx = { inject: (deps, fn) => { assert.deepEqual(deps, ["connection"]); fn({ connection: { fetch: { register: (r) => routes.push(r) } } }); } };
 	apply(ctx, { workDir: "/srv/w", externalBoards: false }, noMkdir);
-	assert.equal(routes.length, 3);
+	assert.equal(routes.length, 18);
 	assert.equal(routes[0].path, POD_CONFIG_ROUTE);
 	assert.deepEqual(routes[0].methods, ["GET"]);
 	assert.equal(routes[0].requestBody, "buffered");
-	const res = routes[0].fetch(new Request("http://x" + POD_CONFIG_ROUTE));
+	const res = await routes[0].fetch(new Request("http://x" + POD_CONFIG_ROUTE));
 	assert.equal(res.headers.get("cache-control"), "no-store");
 	const body = await res.json();
 	assert.equal(body.workDir, "/srv/w");
@@ -71,10 +71,13 @@ test("host half registers a read-only GET route with the resolved config", async
 	const statusRoute = routes.find((r) => r.path === POD_SETUP_STATUS_ROUTE);
 	assert.ok(statusRoute, "setup-status route registered");
 	assert.deepEqual(statusRoute.methods, ["GET"]);
-	const statusBody = await statusRoute.fetch(new Request("http://x" + POD_SETUP_STATUS_ROUTE)).json();
+	const statusBody = await (await statusRoute.fetch(new Request("http://x" + POD_SETUP_STATUS_ROUTE))).json();
 	assert.equal(typeof statusBody.memoryReady, "boolean");
 	assert.equal(statusBody.plugins.email.name, "dsh-email");
 	assert.equal(statusBody.plugins.authGate.name, "dsh-auth-gate");
+	for (const expected of ["/api/dsh-pod-ui/memory/overview", "/api/dsh-pod-ui/sentinel", "/api/dsh-pod-ui/presets/list", "/api/dsh-pod-ui/bridge/status"]) {
+		assert.ok(routes.some((r) => r.path === expected), `${expected} registered`);
+	}
 });
 
 test("optional built-in modules can be added back by name", () => {

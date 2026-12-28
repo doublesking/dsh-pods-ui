@@ -2,18 +2,17 @@
 
 Single-entry Glow frosted-glass workbench UI for [DeepSeek Harness (dsh)](https://github.com/deepseek-ai): main Pod session + five built-in sidebar modules, Xingling live task companion, automatic file-based memory & reply-style bootstrap, and guided first-run onboarding.
 
-## 3.1.0: True Out-of-the-Box Setup, Onboarding & Auto Memory/Style Bootstrap
+## 3.2.0: Memory Evolution Workbench, Zero-LLM Sentinel, Stateless Presets & External IM Bridge
 
 ![Xingling live companion in light Glow theme](./assets/screenshots/xingling-main-light.png)
 
 ![Dark Glow theme](./assets/screenshots/xingling-main-dark.png)
 
-- **One-click ready out of the box**: on first startup, the host plugin idempotently seeds missing workspace files (never overwriting existing files):
-  - Global reply style & rules (`~/.dsh/AGENTS.md`): concise conversational bubble style, answer-first replies, action-announcement before tools, and safety red lines;
-  - Two-layer file-based memory (`~/work/memory/INDEX.md`, `user.md`, `decision.md`, `project.md`, `lesson.md`, `reference.md`, `proactive-rules.md`) plus daily ledger & review directories (`~/work/.agent-log/`, `~/work/review/`, `~/work/.trash/`, `~/work/out/`);
-  - Guidelines and starter files for all five default modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`).
-- **Guided first-run onboarding**: first entry to the main `Pod` session opens Xingling's welcome card with live readiness checks for memory/style and prerequisite plugins, auto-binding `~/work` and starting your first personalized setup turn in one click.
-- **Xingling live companion**: auto + 6 idle poses (`work`, `refine`, `learn`, `eat`, `music`, `sleep`), real-time task progress pill, Glow & Classic skins, light/dark liquid-pour transitions, and full mobile (`390px`) responsiveness without audio.
+- **Memory Evolution Workbench & Secret Redaction**: `memory/*.md` upgrades into a live editor with a `INDEX.md` load-budget gauge (200 lines / 24 KB, 80% warning & one-click archive to `memory/archive.md`), `0600` atomic writes, automatic secret redaction before disk write, optimistic concurrency conflict guard, and Git commit history / colorized diff / one-click rollback (`memory/.git`).
+- **Zero-LLM Read-Only Health Scanner (`Sentinel`)**: scans memory secret leaks (never echoing raw values), budget overflow, clustered errors in recent daily ledgers, stalled `pod-ops` requests, and `pod-verify` reports — available in the **Pod Console** and as a standalone CLI (`node lib/sentinel-cli.js`).
+- **Stateless Portable Preset Packs**: export/import single-file Markdown (`dsh-pod-preset/v1`) rule bundles with automatic secret & path sanitization (zero personal memory or credentials; all imported routines forced `paused: true`), plus 3 bundled starter packs (`personal-assistant`, `tech-radar`, `ops-guardian`).
+- **External IM Bridge**: connect Feishu/Lark (with HMAC-SHA256 signing), WeCom, DingTalk, Slack, Discord, or custom HTTPS webhooks (`0600` isolated config, public HTTPS SSRF guard, outbound secret redaction) and push Sentinel digests in one click.
+- **Out-of-the-box setup & Xingling companion**: automatic idempotent bootstrap of `~/.dsh/AGENTS.md`, `~/work/memory/*`, and 5 built-in modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`), plus guided onboarding and 6 live Xingling poses.
 
 See [CHANGELOG.md](./CHANGELOG.md) for full release notes.
 

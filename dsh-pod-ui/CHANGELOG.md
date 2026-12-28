@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.0
+
+- **记忆工作台与 Git 演化**：`memory/*.md` 升级为可编辑工作台（`.agent-log/*` 每日账本保持纯只读），新增 `INDEX.md` 加载预算进度条（200 行 / 24 KB，80% 预警、超限提醒与一键归档至 `memory/archive.md`）、`0600` 原子写盘、写前密钥自动脱敏、乐观锁防覆盖 Agent 新写入，以及基于 `memory/.git` 的历史提交、彩色 Diff 与一键回滚。
+- **零 LLM 健康巡检 `Sentinel`**：新增纯代码只读巡检模块（`GET /api/dsh-pod-ui/sentinel` 与独立 CLI `lib/sentinel-cli.js`），扫描记忆密钥泄露风险、预算超限、近期账本异常聚类、`pod-ops` 滞留请求与 `pod-verify` 失败项，强制拒绝将报告写入 `workDir` 内部。
+- **无状态场景预设包**：支持单文件 Markdown（`dsh-pod-preset/v1`）导入/导出（强制密钥脱敏、抹去本机路径、绝不导出个人记忆与日志；所有导入定时规则强制 `paused: true`），内置 3 套即用模板（全能个人助理 / AI 情报雷达 / VPS 运维值守）。
+- **外部 IM 消息桥接**：新增飞书/Lark（含 HMAC-SHA256 签名）、企业微信、钉钉（含签名）、Slack、Discord 与自定义 HTTPS Webhook 桥接，凭据 `0600` 隔离存于 `~/.dsh/pod-im-bridge.json`，带公网 HTTPS SSRF 防护与外发脱敏；左下角新增「Pod 控制台」统一入口。
+
 ## 3.1.0
 
 - 真正开箱即用：新增宿主侧幂等自动初始化模块（`lib/bootstrap.js`）与内置通用模板（`templates/`），市场一键安装后首次启动自动补齐全局回复风格准则（`~/.dsh/AGENTS.md`）、两层转存文件记忆系统（`~/work/memory/*`）、每日账本与复盘目录（`.agent-log/`、`review/`、`.trash/`、`out/`）及五大模块准则（仅创建缺失文件，绝不覆盖已有配置，支持 `autoSeed: false` 关闭）。
