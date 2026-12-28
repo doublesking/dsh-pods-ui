@@ -39,8 +39,8 @@ dsh plugin --profile <profile> add dsh-email
 dsh plugin --profile <profile> add dsh-auth-gate@0.23.1
 
 # 方式二：从完整仓库一键全装（自动装 UI + 记忆/风格 + dsh-email + dsh-auth-gate 含 Glow 免 token 补丁）
-git clone https://github.com/doublesking/dsh-pods-debug.git
-cd dsh-pods-debug && bash deploy/install.sh --full
+git clone https://github.com/doublesking/dsh-pods-ui.git
+cd dsh-pods-ui && bash deploy/install.sh --full
 ```
 
 ## 配置（全部可选）

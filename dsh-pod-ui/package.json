@@ -48,14 +48,14 @@
   ],
   "license": "MIT",
   "author": "doublesking",
-  "homepage": "https://github.com/doublesking/dsh-pods-debug/tree/main/dsh-pod-ui#readme",
+  "homepage": "https://github.com/doublesking/dsh-pods-ui/tree/main/dsh-pod-ui#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/doublesking/dsh-pods-debug.git",
+    "url": "git+https://github.com/doublesking/dsh-pods-ui.git",
     "directory": "dsh-pod-ui"
   },
   "bugs": {
-    "url": "https://github.com/doublesking/dsh-pods-debug/issues"
+    "url": "https://github.com/doublesking/dsh-pods-ui/issues"
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",

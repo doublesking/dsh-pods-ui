@@ -46,11 +46,11 @@
         "en": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness with main Pod session, sidebar modules, Xingling live task companion, auto-bootstrapped file memory & reply style, and onboarding checklist.",
         "zh": "DSH Pods 唯一入口磨砂玻璃工作台：Pod 主会话与五大模块、星铃实时任务陪伴、自动初始化转存文件记忆系统与回复风格、首次进入新手引导与前置插件检查。"
       },
-      "icon": "https://raw.githubusercontent.com/doublesking/dsh-pods-debug/main/dsh-pod-ui/icon.svg",
+      "icon": "https://raw.githubusercontent.com/doublesking/dsh-pods-ui/main/dsh-pod-ui/icon.svg",
       "author": "doublesking",
-      "homepage": "https://github.com/doublesking/dsh-pods-debug/tree/main/dsh-pod-ui#readme",
+      "homepage": "https://github.com/doublesking/dsh-pods-ui/tree/main/dsh-pod-ui#readme",
       "repository": {
-        "url": "https://github.com/doublesking/dsh-pods-debug",
+        "url": "https://github.com/doublesking/dsh-pods-ui",
         "directory": "dsh-pod-ui"
       },
       "metadata": {

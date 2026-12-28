@@ -241,7 +241,7 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 在运行 dsh 的机器上，以运行 dsh 的用户执行（不需要 root）：
 
 ```bash
-git clone https://github.com/doublesking/dsh-pods-debug.git ~/dsh-pods-debug && cd ~/dsh-pods-debug
+git clone https://github.com/doublesking/dsh-pods-ui.git ~/dsh-pods-ui && cd ~/dsh-pods-ui
 bash deploy/install.sh --full --profile <profile>
 ```
 
@@ -263,7 +263,7 @@ dsh plugin --profile <profile> add dsh-auth-gate@0.23.1
 卸载（会自动先清理 `pnpm-workspace.yaml` 里的 `patchedDependencies` 再移除插件，避免 `ERR_PNPM_UNUSED_PATCH`）：
 
 ```bash
-bash ~/dsh-pods-debug/deploy/uninstall.sh --profile <profile>
+bash ~/dsh-pods-ui/deploy/uninstall.sh --profile <profile>
 # 需要一并清理初始模块目录、charter.md 与全局 AGENTS.md 时加 --purge-work
 ```
 

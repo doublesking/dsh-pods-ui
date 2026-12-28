@@ -31,10 +31,10 @@ npm publish --access public
 ```json
 "source": {
   "type": "git",
-  "url": "https://github.com/doublesking/dsh-pods-debug",
+  "url": "https://github.com/doublesking/dsh-pods-ui",
   "commit": "<40位小写提交哈希>",
   "path": "dsh-pod-ui"
 }
 ```
 
-DSH 市场会自动生成 `dsh plugin add "git+https://github.com/doublesking/dsh-pods-debug.git#<commit>&path:/dsh-pod-ui"` 并从包内 `locale/*.json` 与 `assets/screenshots/*.png` 渲染中英文详情页和截图。
+DSH 市场会自动生成 `dsh plugin add "git+https://github.com/doublesking/dsh-pods-ui.git#<commit>&path:/dsh-pod-ui"` 并从包内 `locale/*.json` 与 `assets/screenshots/*.png` 渲染中英文详情页和截图。

@@ -72,7 +72,7 @@ export const POD_ONBOARDING = Object.freeze({
 			"需要 root 的安装步骤我只出操作单，你来执行",
 			"装好后我打开一个网页验证"
 		]),
-		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-debug/tree/main/deploy/browser 的说明，列出这台机器还缺的安装步骤，需要 root 的命令只给我操作单，不要自己执行；装好后打开 https://example.com 验证。"
+		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-ui/tree/main/deploy/browser 的说明，列出这台机器还缺的安装步骤，需要 root 的命令只给我操作单，不要自己执行；装好后打开 https://example.com 验证。"
 	}),
 	Radar: Object.freeze({
 		portrait: "xingling-cheer",

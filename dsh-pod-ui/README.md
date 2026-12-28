@@ -39,8 +39,8 @@ dsh plugin --profile <profile> add dsh-email
 dsh plugin --profile <profile> add dsh-auth-gate@0.23.1
 
 # Option 2: 1-click full install from repo (UI + memory + reply style + dsh-email + patched dsh-auth-gate)
-git clone https://github.com/doublesking/dsh-pods-debug.git
-cd dsh-pods-debug && bash deploy/install.sh --full
+git clone https://github.com/doublesking/dsh-pods-ui.git
+cd dsh-pods-ui && bash deploy/install.sh --full
 ```
 
 ## Configuration (All Optional)
