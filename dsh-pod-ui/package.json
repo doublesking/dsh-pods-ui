@@ -1,28 +1,39 @@
 {
   "name": "dsh-pod-ui",
-  "version": "3.0.0",
-  "description": "Pod：唯一入口 UI。侧栏 Pod 主会话 + 模块、会话头部、参考图式气泡、单行输入框、Pod 字形状态灯、Worker 气泡飞出飞回",
-  "private": true,
+  "version": "3.1.0",
+  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): main Pod session, sidebar modules, Xingling live task companion, auto-bootstrapped file memory & reply style, and onboarding checklist",
+  "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/en.json": "./locale/en.json",
+    "./locale/zh.json": "./locale/zh.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
     "lib/config.js",
+    "lib/bootstrap.js",
     "lib/client.js",
+    "templates",
     "cordis.patch.yml",
     "icon.svg",
+    "locale/*.json",
+    "assets/screenshots/*.png",
+    "LICENSE",
     "README.md",
+    "README.zh.md",
     "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "node tools/build.mjs",
-    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js",
+    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js && node --check lib/bootstrap.js",
     "test": "node --test tests/*.test.mjs",
     "prepack": "node tools/build.mjs"
   },
@@ -32,18 +43,19 @@
     "dsh",
     "dsh-pods",
     "ui",
-    "glow"
+    "glow",
+    "xingling"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "author": "doublesking",
-  "homepage": "https://github.com/doublesking/dsh-pods-debug/tree/main/dsh-pod-ui#readme",
+  "homepage": "https://github.com/doublesking/dsh-pods-ui/tree/main/dsh-pod-ui#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/doublesking/dsh-pods-debug.git",
+    "url": "git+https://github.com/doublesking/dsh-pods-ui.git",
     "directory": "dsh-pod-ui"
   },
   "bugs": {
-    "url": "https://github.com/doublesking/dsh-pods-debug/issues"
+    "url": "https://github.com/doublesking/dsh-pods-ui/issues"
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",

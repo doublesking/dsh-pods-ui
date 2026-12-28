@@ -1,52 +1,63 @@
 # dsh-pod-ui
 
-DSH Pods 的唯一入口界面：Pod 主会话 + 侧栏模块、会话头部、气泡、单行输入框、Pod 字形状态灯、Worker 气泡，统一 Glow 磨砂玻璃风格。
+Single-entry Glow frosted-glass workbench UI for [DeepSeek Harness (dsh)](https://github.com/deepseek-ai): main Pod session + five built-in sidebar modules, Xingling live task companion, automatic file-based memory & reply-style bootstrap, and guided first-run onboarding.
 
-## 3.0.0：顶部星铃与实时任务气泡
+## 3.1.0: True Out-of-the-Box Setup, Onboarding & Auto Memory/Style Bootstrap
 
-![星铃位于会话顶部，气泡在她下方，正文独立排列](../docs/images/xingling-main-light.png)
+![Xingling live companion in light Glow theme](./assets/screenshots/xingling-main-light.png)
 
-- 气泡可选择自动、工作、完善、学习、干饭、听音乐、睡觉；当前浏览器记住空闲形态。
-- 真实任务自动优先，气泡实时显示任务及处理阶段，完成后恢复所选形态。
-- 星铃保持清晰，正文从她与气泡下方开始；主会话去掉重复标题和分隔线。
-- 兼容深浅色、手机及矮屏，支持减少动态效果，无声音，不展示思维链或原始工具数据。
+![Dark Glow theme](./assets/screenshots/xingling-main-dark.png)
 
-现有配置和会话数据无需迁移。[六种形态与更多界面图](../README.md#30星铃实时陪伴) · [更新记录](CHANGELOG.md)
+- **One-click ready out of the box**: on first startup, the host plugin idempotently seeds missing workspace files (never overwriting existing files):
+  - Global reply style & rules (`~/.dsh/AGENTS.md`): concise conversational bubble style, answer-first replies, action-announcement before tools, and safety red lines;
+  - Two-layer file-based memory (`~/work/memory/INDEX.md`, `user.md`, `decision.md`, `project.md`, `lesson.md`, `reference.md`, `proactive-rules.md`) plus daily ledger & review directories (`~/work/.agent-log/`, `~/work/review/`, `~/work/.trash/`, `~/work/out/`);
+  - Guidelines and starter files for all five default modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`).
+- **Guided first-run onboarding**: first entry to the main `Pod` session opens Xingling's welcome card with live readiness checks for memory/style and prerequisite plugins, auto-binding `~/work` and starting your first personalized setup turn in one click.
+- **Xingling live companion**: auto + 6 idle poses (`work`, `refine`, `learn`, `eat`, `music`, `sleep`), real-time task progress pill, Glow & Classic skins, light/dark liquid-pour transitions, and full mobile (`390px`) responsiveness without audio.
 
-## 安装
+See [CHANGELOG.md](./CHANGELOG.md) for full release notes.
 
-```bash
-# 从 GitHub 子目录安装（pnpm git 子目录语法）
-dsh plugin --profile <profile> add "github:doublesking/dsh-pods#main&path:/dsh-pod-ui"
+## Prerequisite / Companion Plugins
 
-# 或者从本地检出安装
-dsh plugin --profile <profile> add file:/path/to/dsh-pods/dsh-pod-ui
-```
+`dsh-pod-ui` works standalone for the main Pod session, memory system, reply style, and `Todo / Ops / Surf / Radar`. For full mail management and public HTTPS password protection, install these two companion plugins:
 
-装上即用：不写任何配置时，主会话和模块都在 `$HOME/work` 下开会话，内置五个模块（Inbox、Todo、Ops、Surf、Radar），Gemini / Muse 外援面板开启（对应状态板文件不存在时面板保持空白）。
-
-> 正在运行的实例上执行 `dsh plugin add` 会立刻热加载；生产实例请在服务停着时装，见仓库根目录 README 的部署一节。
-
-## 配置
-
-写在 profile `cordis.patch.yml` 的本插件行（`name: dsh-pod-ui`）的 `config` 下，全部可选：
-
-| 键 | 默认值 | 说明 |
+| Plugin | Purpose | Install Command |
 | --- | --- | --- |
-| `workDir` | `$HOME/work` | 主会话和没有专属目录的模块在这里开会话；必须是绝对路径 |
-| `modules` | 内置五个模块 | 数组；元素可以是内置模块名（`"Todo"`），也可以是 `{ name, desc?, dir? }`。`dir` 相对 `workDir` 或绝对路径，省略则在 `workDir` 开会话；名字最多 6 个字，最多 12 个 |
-| `externalBoards` | `false` | `true` 打开 Gemini（`gemini/_board/board.json`）和 Muse（`modules/surf/muse/board.json`）面板；也可写 `{ gemini, muse }` 分别控制。装了 AGY 时写 `{ gemini: true }` |
+| **`dsh-email`** | Mail plugin (**required for Inbox module**) | `dsh plugin --profile <profile> add dsh-email` |
+| **`dsh-auth-gate`** | Password login gate (**recommended for public URLs**) | `dsh plugin --profile <profile> add dsh-auth-gate@0.23.1` |
 
-宿主半侧把补全后的配置挂在只读路由 `GET /api/dsh-pod-ui/config`（走 dsh 的连接鉴权），浏览器半侧启动时读一次；读不到时用默认值。
+> Tip: Using `deploy/dsh-auth-gate/` from the full repository applies the Glow localized login UI and in-process host-cookie patch (clean domain login with no `?token=` redirect). Or run a single full-stack command:
+> `bash deploy/install.sh --full`
 
-## 构建与测试
+## Installation
 
 ```bash
-npm run build   # node tools/build.mjs，生成 lib/client.js（内嵌吉祥物立绘与 lib/config.js）
-npm run check
-npm test
+# Option 1: Install from DSH Plugin Market / npm (auto-bootstraps memory & reply style on startup)
+dsh plugin --profile <profile> add dsh-pod-ui
+# Add companion prerequisite plugins:
+dsh plugin --profile <profile> add dsh-email
+dsh plugin --profile <profile> add dsh-auth-gate@0.23.1
+
+# Option 2: 1-click full install from repo (UI + memory + reply style + dsh-email + patched dsh-auth-gate)
+git clone https://github.com/doublesking/dsh-pods-ui.git
+cd dsh-pods-ui && bash deploy/install.sh --full
 ```
 
-## 卸载
+## Configuration (All Optional)
 
-`dsh plugin --profile <profile> remove dsh-pod-ui`。补丁里只停用了 `ui-brand-official` 并插入本插件一行，卸载后官方界面原样恢复。
+Under the `dsh-pod-ui` entry in your profile's `cordis.patch.yml`:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `workDir` | `$HOME/work` | Absolute root directory for the main Pod session, memory, and modules |
+| `modules` | Five built-in modules | Array of built-in names (`"Inbox"`, `"Todo"`, `"Ops"`, `"Surf"`, `"Radar"`, optional `"NAS"` / `"Cinema"`) or `{ name, desc?, dir? }` objects |
+| `externalBoards` | `false` | `true` or `{ gemini, muse }` to enable external helper status boards |
+| `autoSeed` | `true` | Automatically seed missing memory, ledger, reply-style, and module template files on startup (`false` to disable) |
+
+## Uninstall
+
+```bash
+dsh plugin --profile <profile> remove dsh-pod-ui
+```
+
+Restores the stock dsh UI while keeping all your memory and ledger files under `~/work/`.

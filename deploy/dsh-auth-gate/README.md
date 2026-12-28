@@ -17,12 +17,15 @@
 | `lib/host/features/bootstrap/model/setup-page.js` | 首次设置向导的文案；不再显示底部的启动配置摘要（模式、用户文件、Cookie Secure、会话有效期） |
 | `lib/host/features/bootstrap/api/setup-endpoint.js` | 首次设置的报错文案改成中文 |
 | `lib/host/features/bootstrap/model/respond.js` | 纯文本报错加 `charset=utf-8`，中文不乱码；首次设置页的 `referrer-policy` 从 `no-referrer` 改成 `same-origin`（纯 http 访问时浏览器不发 `Sec-Fetch-Site`，`no-referrer` 又让表单 POST 的 `Origin` 变成 `null`，建管理员会被拒成 untrusted origin） |
-| `lib/host/shared/guard/http.js` | 纯 http 访问时浏览器不发 `Sec-Fetch-*`：没有这两个头时，GET 且 `Accept` 以 `text/html` 开头也算页面导航，未登录跳登录页，不再停在纯文本 unauthorized（退出登录后就是这种请求） |
+| `lib/host/shared/guard/http.js` | 纯 http 或缺 `Sec-Fetch-*` 头访问时：没有这两个头时，GET 且 `Accept` 以 `text/html` 开头也算页面导航，未登录跳登录页，不再停在纯文本 unauthorized（退出登录后就是这种请求） |
+| `lib/rebridge-wiring.js`、`lib/launch-token-bridge.js`、`lib/host/shared/guard/rebridge.js`、`lib/host/shared/guard/resource.js`、`lib/host/shared/guard/guard.js` | 已通过 `dsh-auth-gate` 认证访问 `/` 或 `/index.html` 且缺/失效宿主 `dsh-auth-*` cookie 时，在进程内调用宿主 `connection.authorizeIndex` 签发官方宿主 cookie 并直接返回 `200 OK` + `Set-Cookie`（按 `cookieSecure` 补 `Secure`），不再 302 暴露 `/?token=`，也不依赖 `Sec-Fetch-*`；登录后直接落回干净路径，访问旧 `/?token=` 书签自动签发并剥离 query 跳回 `/`；仍严格保留宿主 `trustedHosts` 围栏（未授权 Host 照常 403） |
 | `lib/host/features/password/ui/password-change.ssr.js`、`lib/client.js` | 改密页和设置里「账号安全」的密码规则说明跟着改成 8 位；改密页同样改成 `same-origin` |
 
 另外，登录页的品牌图标三个圆都改成 Glow 蓝 `#2F6BFF`；页面上只有输入框显示光标、可以选中文字，点卡片其他地方不会再冒出光标。
 
-**唯一一处规则改动**：`lib/host/entities/user/model/password-policy.js` 的 `PASSWORD_MIN_LENGTH` 从 14 改成 8（Doubles 决定）。大写、小写、数字、符号四类字符的要求不变，首次设置、改密和命令行建号共用这一条规则。
+**两处逻辑改动**：
+1. `lib/host/entities/user/model/password-policy.js` 的 `PASSWORD_MIN_LENGTH` 从 14 改成 8（Doubles 决定）。大写、小写、数字、符号四类字符的要求不变，首次设置、改密和命令行建号共用这一条规则。
+2. 进程内宿主 cookie 桥接（`rebridge-wiring.js` / `launch-token-bridge.js` / `guard/*`）：解决已登录用户直连域名时因缺 `Sec-Fetch-*`、访问 `/index.html`、旧 `?token=` 书签或重铸标记冲突落入宿主 `401 dsh web authentication required` 的问题，使日常登录与访问全程不再出现 `?token=`。
 
 这些文案常量在插件里只用于渲染，没有被拿来做判断。设置页里的「账号安全」改密面板和「退出登录」按钮本来就跟随 dsh 的界面语言，不在补丁范围内。
 

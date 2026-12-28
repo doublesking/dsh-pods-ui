@@ -1217,21 +1217,48 @@ function parseMarkdown(text) {
 	return blocks;
 }
 
-// 模块新手引导：第一次进入内置模块时，吉祥物在输入框上方给出这一步该做什么，「带我设置」把引导话术填进输入框交给模块自己去做。
+// 新手引导：首次进入 Pod 主会话或内置模块时，星铃在输入框上方给出这一步该做什么与前置插件状态，「带我设置」把引导话术填进输入框交给对应会话自己去做。
 // 不依赖 DOM 和 node:*，单测直接导入；构建时内嵌进 lib/client.js。
 const ONBOARDING_KEY_PREFIX = "pod-ui:onboarded:";
 
+const POD_PREREQUISITE_PLUGINS = Object.freeze([
+	Object.freeze({
+		key: "email",
+		name: "dsh-email",
+		label: "邮件插件（dsh-email）",
+		purpose: "Inbox 邮件管家必需",
+		installCmd: "dsh plugin add dsh-email"
+	}),
+	Object.freeze({
+		key: "authGate",
+		name: "dsh-auth-gate",
+		label: "登录门插件（dsh-auth-gate）",
+		purpose: "公网访问密码保护推荐",
+		installCmd: "dsh plugin add dsh-auth-gate@0.23.1"
+	})
+]);
+
 const POD_ONBOARDING = Object.freeze({
+	Pod: Object.freeze({
+		portrait: "xingling-wave",
+		title: "欢迎来到 DSH Pods",
+		say: "嗨，我是星铃！记忆系统、每日账本和回复风格都已备好～",
+		steps: Object.freeze([
+			"记忆库与每日账本自动落盘，跨会话不丢上下文",
+			"点「带我设置」，认识你并记下今天第一条账本"
+		]),
+		prompt: "嗨星铃，帮我完成 DSH Pods 首次初始化：1）先用你轻快的口语短气泡风格打个招呼；2）检查 ~/work/memory/INDEX.md、~/work/memory/user.md 和 ~/work/.agent-log/ 是否就绪，如果缺了就按准则补齐，并帮我记下今天的第一条初始化账本；3）问我怎么称呼、所在时区以及回复风格偏好，等我回答后写进 ~/work/memory/user.md；4）顺便用 email_health 检查邮件插件（dsh-email）是否已就绪，没装就告诉我怎么装。"
+	}),
 	Inbox: Object.freeze({
 		portrait: "xingling-wave",
 		title: "连接邮箱",
-		say: "嗨，我是 Inbox！先把邮箱连上，我才能帮你看新邮件、整理待办、起草回复～",
+		say: "嗨，我是 Inbox！先把前置邮件插件和邮箱连上，我才能帮你看新邮件、整理待办、起草回复～",
 		steps: Object.freeze([
-			"安装时勾选了邮件插件（dsh-email）才有邮件工具",
+			"先确认已安装前置邮件插件：dsh plugin add dsh-email",
 			"在 dsh 设置的邮件页里添加账号，授权码只填在设置页",
-			"回来点「带我设置」，我检查一遍还差哪一步"
+			"回来点「带我设置」，我用 email_health 检查一遍还差哪一步"
 		]),
-		prompt: "帮我完成邮箱初始化：先用 email_health 检查邮件插件和账号状态，告诉我还差哪一步、去哪里填。没有 email_* 工具就告诉我邮件插件没装、怎么装。账号密码和授权码我自己在设置页里填，不要让我发在聊天里。"
+		prompt: "帮我完成邮箱初始化：先用 email_health 检查邮件插件（dsh-email）和账号状态，告诉我还差哪一步、去哪里填。没有 email_* 工具就告诉我怎么执行 dsh plugin add dsh-email 安装。账号密码和授权码我自己在设置页里填，不要让我发在聊天里。"
 	}),
 	Todo: Object.freeze({
 		portrait: "xingling-thumbs-up",
@@ -1264,7 +1291,7 @@ const POD_ONBOARDING = Object.freeze({
 			"需要 root 的安装步骤我只出操作单，你来执行",
 			"装好后我打开一个网页验证"
 		]),
-		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-debug/tree/main/deploy/browser 的说明，列出这台机器还缺的安装步骤，需要 root 的命令只给我操作单，不要自己执行；装好后打开 https://example.com 验证。"
+		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-ui/tree/main/deploy/browser 的说明，列出这台机器还缺的安装步骤，需要 root 的命令只给我操作单，不要自己执行；装好后打开 https://example.com 验证。"
 	}),
 	Radar: Object.freeze({
 		portrait: "xingling-cheer",
@@ -1281,6 +1308,47 @@ const POD_ONBOARDING = Object.freeze({
 
 function onboardingFor(name) {
 	return typeof name === "string" && Object.hasOwn(POD_ONBOARDING, name) ? POD_ONBOARDING[name] : null;
+}
+
+/** 根据宿主返回的 setup-status 生成引导卡里的就绪检查行（纯函数，便于单测）。 */
+function setupChecklistFor(name, status) {
+	if (status == null || typeof status !== "object") return [];
+	const emailInstalled = status.plugins?.email?.installed === true;
+	const gateInstalled = status.plugins?.authGate?.installed === true;
+	if (name === "Pod") {
+		const memoryAndStyle = status.memoryReady === true && status.rulesReady === true;
+		return [
+			{
+				id: "memory",
+				label: "记忆与回复风格",
+				ready: memoryAndStyle,
+				hint: memoryAndStyle ? "已自动就绪" : "待初始化"
+			},
+			{
+				id: "email",
+				label: "dsh-email",
+				ready: emailInstalled,
+				hint: emailInstalled ? "已安装" : "Inbox 必需：dsh plugin add dsh-email"
+			},
+			{
+				id: "authGate",
+				label: "dsh-auth-gate",
+				ready: gateInstalled,
+				hint: gateInstalled ? "已启用" : "公网推荐：dsh plugin add dsh-auth-gate@0.23.1"
+			}
+		];
+	}
+	if (name === "Inbox") {
+		return [
+			{
+				id: "email",
+				label: "前置插件 dsh-email",
+				ready: emailInstalled,
+				hint: emailInstalled ? "已安装，前往设置 → 邮件添加账号" : "未安装：dsh plugin add dsh-email"
+			}
+		];
+	}
+	return [];
 }
 
 function onboardingDone(storage, name) {
@@ -1665,6 +1733,7 @@ function mascotTransition(view, action) {
 // 不依赖 node:*，浏览器也能跑。
 const POD_CONFIG_ROUTE = "/api/dsh-pod-ui/config";
 const POD_ENSURE_DIR_ROUTE = "/api/dsh-pod-ui/ensure-dir";
+const POD_SETUP_STATUS_ROUTE = "/api/dsh-pod-ui/setup-status";
 const POD_MODULE_NAME_MAX = 6;
 const POD_MODULE_LIMIT = 12;
 const POD_FALLBACK_HOME = "/home/dsh";
@@ -1903,7 +1972,6 @@ function ensurableDirs(resolved) {
 			document.documentElement.removeAttribute("data-cc-booting");
 		}
 		const CARD_POLL_MS = 1000;
-		const CARD_ONE_LINE_PX = 56; // 单行输入框卡片的高度（两颗 40px 按钮 + 上下各 8px 内边距）
 		const BRAND_GLYPH = 30;
 		// 侧栏模块列表：最多列这么多个
 		const MODULE_LIMIT = 12;
@@ -2171,24 +2239,31 @@ div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.head
 .cc-hero-mark { display: block; margin: -30px auto 0; user-select: none; }
 /* 吉祥物站在卡片外面、居中放大，卡片只装文字和按钮 */
 .cc-guide {
-	position: fixed; z-index: 30; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
-	color: var(--dsw-alias-label-primary, #15181f); font-size: 14px; line-height: 1.55;
+	position: fixed; z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
+	color: var(--dsw-alias-label-primary, #15181f); font-size: 13.5px; line-height: 1.5;
 	animation: cc-guide-in .32s cubic-bezier(.2, .8, .2, 1);
 }
 .cc-guide-mascot { flex: none; display: block; max-width: 100%; object-fit: contain; filter: drop-shadow(0 14px 18px rgba(31, 42, 89, .22)); }
 .cc-guide-body {
-	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 16px 14px 14px; text-align: center;
+	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 13px 14px 12px; text-align: center;
 	border-radius: 20px; border: 1px solid rgba(47, 107, 255, .18);
-	background: linear-gradient(135deg, rgba(47, 107, 255, .07), rgba(20, 163, 168, .05)), rgba(255, 255, 255, .82);
+	background: linear-gradient(135deg, rgba(47, 107, 255, .07), rgba(20, 163, 168, .05)), rgba(255, 255, 255, .88);
 	backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
 	box-shadow: 0 18px 40px -24px rgba(31, 42, 89, .45), 0 1px 0 rgba(255, 255, 255, .85) inset;
 }
 [data-ds-dark-theme] .cc-guide { color: #ecebf2; }
-[data-ds-dark-theme] .cc-guide-body { background: linear-gradient(135deg, rgba(47, 107, 255, .16), rgba(20, 163, 168, .10)), rgba(20, 19, 25, .84); border-color: rgba(129, 148, 255, .26); }
-.cc-guide-title { font-size: 15px; margin-bottom: 2px; }
+[data-ds-dark-theme] .cc-guide-body { background: linear-gradient(135deg, rgba(47, 107, 255, .16), rgba(20, 163, 168, .10)), rgba(20, 19, 25, .90); border-color: rgba(129, 148, 255, .26); }
+.cc-guide-title { font-size: 14.5px; margin-bottom: 2px; }
 .cc-guide-title b { color: var(--cc-accent, #2F6BFF); }
 .cc-guide-say { margin: 0 0 6px; }
-.cc-guide-steps { display: table; margin: 0 auto 12px; padding-left: 20px; text-align: left; opacity: .82; font-size: 13px; }
+.cc-guide-steps { display: table; margin: 0 auto 10px; padding-left: 18px; text-align: left; opacity: .82; font-size: 12.5px; }
+.cc-guide-checks { display: flex; flex-direction: column; gap: 4px; margin: 0 auto 8px; padding: 7px 10px; border-radius: 12px; background: rgba(47, 107, 255, .05); border: 1px solid rgba(47, 107, 255, .14); text-align: left; font-size: 12px; }
+[data-ds-dark-theme] .cc-guide-checks { background: rgba(129, 148, 255, .08); border-color: rgba(129, 148, 255, .2); }
+.cc-guide-check { display: flex; align-items: baseline; gap: 6px; line-height: 1.4; }
+.cc-guide-check-dot { flex: none; font-weight: 700; color: #d97706; }
+.cc-guide-check[data-ready] .cc-guide-check-dot { color: var(--cc-ok, #14a388); }
+.cc-guide-check-name { flex: none; font-weight: 600; }
+.cc-guide-check-hint { min-width: 0; opacity: .78; word-break: break-word; }
 .cc-guide-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .cc-guide-actions button { border: 1px solid rgba(47, 107, 255, .22); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; cursor: pointer; background: rgba(255, 255, 255, .6); color: inherit; }
 .cc-guide-actions .cc-guide-go { background: var(--cc-accent, #2F6BFF); border-color: transparent; color: #fff; }
@@ -2676,8 +2751,8 @@ ${RESPONSE_MD}[data-cc-typing]::after {
 .cc-search input::-webkit-search-cancel-button { display: none; }
 .cc-av.cc-av-mem { background: var(--dsw-alias-interactive-bg-hover, #eef0f4); color: var(--dsw-alias-label-secondary, #5d6480); }
 .cc-av.cc-av-mem svg { fill: none; }
-/* 左下角：头像、用户名、主题切换 */
-.cc-foot { flex: 1; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: var(--cc-foot-h, 86px); padding: var(--cc-foot-gap, 14px) 0 0 12px; border-top: 1px solid rgba(20, 19, 25, .08); font-size: 16px; }
+/* 左下角：头像、用户名、主题切换（固定低一档高度，避免首次进入时由高到低跳变） */
+.cc-foot { flex: 1; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 64px; padding: 6px 0 0 12px; border-top: 1px solid rgba(20, 19, 25, .08); font-size: 16px; }
 [data-ds-dark-theme] .cc-foot { border-top-color: rgba(244, 242, 248, .09); }
 .cc-me-av {
 	display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; corner-shape: round; flex: none;
@@ -2816,12 +2891,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[ari
 [data-composer-card][data-cc-bubbles] { margin-top: 52px; }
 
 /* 星铃保持清晰：首条消息从她和气泡下方开始，滚到身后的消息才淡化。 */
-/* 空间放在滚动区外，原生跟随到底部时也不能把第一条消息顶到星铃身上。 */
-[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { padding-bottom: 176px !important; flex-shrink: 0; border-bottom: 0 !important; }
-/* 主会话身份已在侧栏显示，顶部只留星铃及必要操作，避免重复标题占高度。 */
-[class*="_header"][data-cc-pet-header][data-cc-pet-main]:has(> [data-slot="conversation.session.header"]) { height: 176px !important; min-height: 0 !important; padding: 8px !important; box-sizing: border-box; align-items: flex-start; }
+/* 主区域（主会话与各模块）顶部统一只留星铃及右上必要操作，不再重复显示标题栏，并减少顶部留白。 */
+[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { height: 162px !important; min-height: 0 !important; padding: 8px !important; box-sizing: border-box; align-items: flex-start; flex-shrink: 0; border-bottom: 0 !important; }
 [data-cc-pet-dimmed] { opacity: .22; transition: opacity .2s; }
-.cc-chat-pet { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 8px; transform: translateX(-50%); pointer-events: none; }
+.cc-chat-pet { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translateX(-50%); pointer-events: none; }
 .cc-chat-pet-art { display: grid; place-items: end center; height: 116px; width: 90px; filter: drop-shadow(0 5px 9px rgba(68, 56, 128, .16)); }
 .cc-chat-pet-art > img { width: 79px; height: 116px; object-fit: contain; transform-origin: 50% 95%; animation: cc-pet-breathe 3.4s ease-in-out infinite; }
 .cc-chat-pet-label { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 12px; border: 1px solid rgba(77,107,254,.28); border-radius: 999px; corner-shape: round; background: linear-gradient(135deg, rgba(77,107,254,.12), rgba(20,163,168,.09)), rgba(255,255,255,.74); backdrop-filter: blur(16px) saturate(145%); -webkit-backdrop-filter: blur(16px) saturate(145%); color: var(--dsw-alias-label-primary, #242039); box-shadow: 0 8px 20px -10px rgba(77,107,254,.42), 0 1px 0 rgba(255,255,255,.75) inset; font: inherit; font-size: 11px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
@@ -2834,11 +2907,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[ari
 [data-ds-dark-theme] .cc-chat-pet-label { background: linear-gradient(135deg, rgba(77,107,254,.22), rgba(20,163,168,.16)), rgba(20,19,25,.78); border-color: rgba(129,148,255,.42); box-shadow: 0 10px 24px -10px rgba(77,107,254,.55), 0 1px 0 rgba(244,242,248,.12) inset; }
 @keyframes cc-pet-breathe { 50% { transform: translateY(-2px) rotate(1deg); } }
 @media (max-width: 560px), (max-height: 560px) {
-	[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { padding-bottom: 140px !important; }
-	[class*="_header"][data-cc-pet-header][data-cc-pet-main]:has(> [data-slot="conversation.session.header"]) { height: 140px !important; padding: 8px !important; }
-	.cc-chat-pet-art { height: 80px; width: 64px; }
+	[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { height: 124px !important; padding: 8px !important; }
+	.cc-chat-pet-art { position: relative; height: 80px; width: 64px; }
 	.cc-chat-pet-art > img { height: 80px; width: 55px; }
-	.cc-chat-pet-art > .cc-mascot { transform: scale(.69); transform-origin: bottom center; }
+	.cc-chat-pet-art > .cc-mascot { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%) scale(.69); transform-origin: bottom center; }
 	.cc-chat-pet-label { min-height: 26px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .cc-chat-pet-art > img { animation: none; } [data-cc-pet-dimmed] { transition: none; } }
@@ -3025,8 +3097,7 @@ button[class*="_brand"][class*="_wide"]:has(.cc-brand-hit), [class*="_wide"] [cl
 	${USER_BUBBLE} { font-size: 17px !important; }
 	[data-composer-card] [data-composer-input], [data-composer-card] [data-composer-placeholder]::before { font-size: 17px !important; }
 }
-/* 桌面版式（对齐原型）：左上品牌整行上下撑开（上 19px、下 6px）、右移 6px，上下不再挤；会话头部右移；输入框连同吉祥物整体上移 24px（贴底的 4px 太近）。
-   左下用户栏的分割线与输入框上沿对齐：高度由 DockOverlay 量出来写进 --cc-foot-h */
+/* 桌面版式（对齐原型）：左上品牌整行上下撑开（上 10px、下 6px）、右移 10px；输入框底部留白 8px；左下用户栏高度固定为 64px */
 @media (min-width: 768px) {
 	[class*="_logoRow"]:has(.cc-brand-hit) { height: auto !important; min-height: 0 !important; padding: 10px 0 6px 10px !important; }
 	.cc-head { margin-left: 12px; }
@@ -3770,16 +3841,42 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			return h("span", { className: "cc-brand-name cc-brand-hit", onClick: onBrandClick }, h("span", { className: "cc-brand-pre" }, "DSH"), "Pods");
 		}
 
-		function HeroMark({ useSessions }) {
+		function HeroMark({ useSessions, startMain }) {
 			usePendingTick();
 			const anchorRef = useRef(null);
 			const rect = useCardRect(anchorRef, false);
-			// 新开的模块会话停在空白首页，没有输入框停靠位：引导卡由这里挂到首页输入框上方，吉祥物换到卡片里
-			const guideName = pendingBind?.kind === "module" && guideVisible(pendingBind.name) ? pendingBind.name : null;
+			const byId = typeof useSessions === "function" ? useSessions((s) => s.byId) : null;
+			const routerId = byId == null ? null : pickRouterId(byId);
+			// 新开的模块会话或首次打开尚未建主会话时，引导卡挂到首页输入框上方（无输入框时在主区域居中兜底）
+			const guideName = pendingBind?.kind === "module" && guideVisible(pendingBind.name)
+				? pendingBind.name
+				: guideVisible(MAIN_TITLE) && (pendingBind?.kind === "main" || routerId === null)
+					? MAIN_TITLE
+					: null;
 			if (guideName === null) return h(ConversationPet, { useSessions });
+			const effectiveRect = rect ?? (() => {
+				const sidebarW = window.innerWidth >= 768 ? 280 : 0;
+				const paneW = Math.max(260, window.innerWidth - sidebarW);
+				const width = Math.min(440, paneW - 24);
+				const left = Math.round(sidebarW + (paneW - width) / 2);
+				const top = Math.round(window.innerHeight * 0.84);
+				return { card: null, left, top, bottom: top, width, gutter: 0 };
+			})();
+			const onBeforeFill = guideName === MAIN_TITLE && (pendingBind?.kind !== "main" || rect === null) && typeof startMain === "function"
+				? async () => {
+					await startMain(byId);
+					const deadline = Date.now() + 3000;
+					while (Date.now() < deadline) {
+						const card = document.querySelector("[data-composer-card]");
+						if (card && card.querySelector("[data-composer-input], [contenteditable='true'], textarea")) return card;
+						await new Promise((resolve) => setTimeout(resolve, 80));
+					}
+					return document.querySelector("[data-composer-card]");
+				}
+				: null;
 			return h(Fragment, null,
 				h("span", { ref: anchorRef, className: "cc-dock-anchor", "aria-hidden": true }),
-				rect === null ? null : ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect }), document.body));
+				ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onBeforeFill }), document.body));
 		}
 
 		// ---- 侧栏「Pod + 模块」与会话头部 ----
@@ -4552,7 +4649,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					saved !== "" ? h("button", { type: "button", className: "cc-profile-reset", onClick: () => profileStore.set("") }, "恢复默认") : null));
 		}
 
-		function ConversationPet({ useSessions, sessionId, isMain = false, work, progress, helpers, pending, failed }) {
+		function ConversationPet({ useSessions, sessionId, work, progress, helpers, pending, failed }) {
 			const anchorRef = useRef(null);
 			const petRef = useRef(null);
 			const [position, setPosition] = useState(null);
@@ -4573,11 +4670,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				if (!panel) return;
 				const flow = findFlow(anchor);
 				header?.setAttribute("data-cc-pet-header", "");
-				header?.toggleAttribute("data-cc-pet-main", isMain);
 				let frame = 0;
 				const update = () => {
 					const r = panel.getBoundingClientRect();
-					const next = { left: r.left + r.width / 2, top: header && !isMain ? r.bottom - parseFloat(getComputedStyle(header).paddingBottom) + 6 : r.top + 12 };
+					const next = { left: r.left + r.width / 2, top: r.top + 2 };
 					setPosition((prev) => prev?.left === next.left && prev?.top === next.top ? prev : next);
 					if (petRef.current) {
 						const rect = petRef.current.getBoundingClientRect();
@@ -4604,12 +4700,11 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				return () => {
 					observer.disconnect(); changes.disconnect(); cancelAnimationFrame(frame);
 					header?.removeAttribute("data-cc-pet-header");
-					header?.removeAttribute("data-cc-pet-main");
 					for (const message of flow?.querySelectorAll('[data-cc-pet-dimmed]') ?? []) message.removeAttribute("data-cc-pet-dimmed");
 					window.removeEventListener("resize", schedule);
 					document.removeEventListener("scroll", schedule, true);
 				};
-			}, [sessionId, isMain, presentation.activity, position !== null]);
+			}, [sessionId, presentation.activity, position !== null]);
 			return h(Fragment, null,
 				h("span", { ref: anchorRef, "aria-hidden": true, "data-cc-pet-anchor": sessionId !== undefined ? "" : undefined }),
 				position && ReactDOM.createPortal(h("div", {
@@ -4636,18 +4731,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				})), document.body));
 		}
 
-		/** 会话头部：头像 + 名称 + 一行状态（运行中几个 Worker / 主会话说明）。 */
+		/** 会话头部：主区域会话统一只显示顶部星铃（侧栏已标明当前会话/模块），仅右栏 Worker 子会话保留头像与标题。 */
 		function SessionHead({ sessionId, useSessions, useChat, useSessionStatus, useSession }) {
 			usePodConfig();
-			usePendingTick();
 			const summary = useSessions((s) => s.byId?.[sessionId]);
-			const isRouter = useSessions((s) => pickRouterId(s.byId) === sessionId);
-			// 只认主会话及其正在交接的新目标，不能按普通会话的目录或标题猜身份。
-			const isMain = isRouter || pendingBind?.kind === "main" && (
-				pendingBind.bindingId === sessionId || summary?.origin !== "subagent"
-				&& !pendingBind.known.has(sessionId) && !pinnedSessions.has(sessionId)
-				&& (!summary?.cwd || summary.cwd.replace(/\/+$/, "") === pendingBind.dir)
-			);
 			const workers = useSessions((s) => {
 				let count = 0;
 				for (const child of Object.values(s.byId ?? {})) if (child?.parentId === sessionId && child.running === true) count += 1;
@@ -4664,21 +4751,19 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const pending = typeof useSessionStatus === "function" ? useSessionStatus((snapshot) => Boolean(snapshot.get(sessionId)?.pendingInteraction)) : false;
 			const failed = typeof useSession === "function" ? useSession((snapshot) => Boolean(snapshot?.lastAgentError || snapshot?.promptError)) : false;
 			if (summary == null || summary.blank === true) return null;
+			const isSubagent = summary.origin === "subagent";
 			// Router 派完 Worker / Gemini / Muse 会先收尾这一轮，等它们回来再接着干；这段时间它自己不在运行，但不能显示「空闲」
 			const running = summary.running === true || workers > 0 || gemini > 0 || muse > 0;
-			const moduleDesc = MODULE_CATALOG.find((entry) => entry.name === moduleNameOf(summary))?.desc;
-			const fallback = isRouter ? "主会话 · 什么都可以交给我" : summary.origin === "subagent" ? "Worker 会话" : moduleDesc ?? "空闲";
-			const status = oneLineStatus(isRouter ? null : summary, running, helperText(workers, gemini, muse), fallback);
+			const status = oneLineStatus(summary, running, helperText(workers, gemini, muse), "Worker 会话");
 			return h("span", { className: "cc-head" },
-				summary.origin !== "subagent" && h(ConversationPet, {
-					key: sessionId, sessionId, isMain, useSessions, work, pending, failed,
+				!isSubagent && h(ConversationPet, {
+					key: sessionId, sessionId, useSessions, work, pending, failed,
 					progress: running ? oneLineStatus(summary, true, "", "") : "",
 					helpers: helperText(workers, gemini, muse)
 				}),
-				// 头像种子和侧栏一致：模块用模块名（侧栏也是按名字取色和排布），其他会话用会话 id
-				!isMain && h(SessionAvatar, { id: pinnedSessions.has(sessionId) ? moduleNameOf(summary) : sessionId, isRouter, running, routerState, routerPulse }),
-				!isMain && h("span", { className: "cc-head-t" },
-					h("b", null, isRouter ? "Pod" : summary.displayTitle),
+				isSubagent && h(SessionAvatar, { id: sessionId, isRouter: false, running, routerState, routerPulse }),
+				isSubagent && h("span", { className: "cc-head-t" },
+					h("b", null, summary.displayTitle),
 					h("small", { "data-running": running || undefined }, status)));
 		}
 
@@ -4814,16 +4899,26 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					console.error("pod-ui: 读 Gemini 状态板失败", error);
 				}
 			}
+			if (geminiBoard.files == null) return;
 			const delay = document.hidden ? GEMINI_POLL_MS.hidden : geminiBoard.tasks.some((t) => geminiRunning(t)) ? GEMINI_POLL_MS.busy : GEMINI_POLL_MS.idle;
 			geminiBoard.timer = setTimeout(pollGeminiBoard, delay);
 		}
 
-		function startGeminiBoard(files) {
+		function startGeminiBoard(files, disposers) {
 			geminiBoard.files = files;
-			document.addEventListener("visibilitychange", () => {
+			const onVisibility = () => {
 				if (!document.hidden) pollGeminiBoard();
-			});
+			};
+			document.addEventListener("visibilitychange", onVisibility);
 			pollGeminiBoard();
+			const stop = () => {
+				document.removeEventListener("visibilitychange", onVisibility);
+				clearTimeout(geminiBoard.timer);
+				geminiBoard.timer = null;
+				if (geminiBoard.files === files) geminiBoard.files = null;
+			};
+			disposers?.push(stop);
+			return stop;
 		}
 
 		// ---- 侧栏时间：dsh 的 updatedAt 只认人发的消息，定时任务跑的轮次不算；按最后一轮开始的事件时间补上 ----
@@ -4957,16 +5052,26 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					console.error("pod-ui: 读 Muse 状态板失败", error);
 				}
 			}
+			if (museBoard.files == null) return;
 			const delay = document.hidden ? MUSE_POLL_MS.hidden : museBoard.tasks.some(museRunning) ? MUSE_POLL_MS.busy : MUSE_POLL_MS.idle;
 			museBoard.timer = setTimeout(pollMuseBoard, delay);
 		}
 
-		function startMuseBoard(files) {
+		function startMuseBoard(files, disposers) {
 			museBoard.files = files;
-			document.addEventListener("visibilitychange", () => {
+			const onVisibility = () => {
 				if (!document.hidden) pollMuseBoard();
-			});
+			};
+			document.addEventListener("visibilitychange", onVisibility);
 			pollMuseBoard();
+			const stop = () => {
+				document.removeEventListener("visibilitychange", onVisibility);
+				clearTimeout(museBoard.timer);
+				museBoard.timer = null;
+				if (museBoard.files === files) museBoard.files = null;
+			};
+			disposers?.push(stop);
+			return stop;
 		}
 
 		function useMuseTasks(routerId) {
@@ -5046,14 +5151,22 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					for (const listener of moduleStatus.listeners) listener();
 				}
 			}
+			if (moduleStatus.files == null) return;
 			moduleStatus.timer = setTimeout(pollModuleStatus, moduleStatus.busy ? STATUS_POLL_MS.busy : STATUS_POLL_MS.idle);
 		}
 
 		function startModuleStatus(files) {
 			moduleStatus.files = files;
-			document.addEventListener("visibilitychange", () => {
+			const onVisibility = () => {
 				if (!document.hidden) pollModuleStatus();
-			});
+			};
+			document.addEventListener("visibilitychange", onVisibility);
+			return () => {
+				document.removeEventListener("visibilitychange", onVisibility);
+				clearTimeout(moduleStatus.timer);
+				moduleStatus.timer = null;
+				if (moduleStatus.files === files) moduleStatus.files = null;
+			};
 		}
 
 		/** 订阅各模块的状态；侧栏的 ModuleList 传 targets（模块会话）并负责轮询，会话头部不传、只订阅。 */
@@ -5496,8 +5609,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		/** 当前会话是哪个内置模块（新开还没发消息的空白会话按等认领的模块算），不是就 null。 */
 		function guideModuleOf(sessionId, byId) {
 			const summary = sessionId == null ? null : byId?.[sessionId];
-			if (summary == null || summary.blank === true) return pendingBind?.kind === "module" ? pendingBind.name : null;
-			if (summary.origin === "subagent") return null;
+			if (summary == null || summary.blank === true) return pendingBind?.kind === "module" ? pendingBind.name : pendingBind?.kind === "main" ? MAIN_TITLE : null;
+			if (summary.origin === "subagent" || !pinnedSessions.has(sessionId)) return null;
 			const name = moduleNameOf(summary);
 			return MODULE_CATALOG.some((entry) => entry.name === name) ? name : null;
 		}
@@ -5564,36 +5677,70 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				return null;
 			}
 		};
+		const setupStatusStore = { value: null, listeners: new Set() };
+		async function loadSetupStatus() {
+			try {
+				const res = await fetch(POD_SETUP_STATUS_ROUTE, { credentials: "same-origin", headers: { Accept: "application/json" } });
+				if (!res.ok) return null;
+				const data = await res.json();
+				setupStatusStore.value = data && typeof data === "object" ? data : null;
+				for (const fn of setupStatusStore.listeners) fn(setupStatusStore.value);
+				return setupStatusStore.value;
+			} catch {
+				return null;
+			}
+		}
+		function useSetupStatus() {
+			const [status, setStatus] = useState(setupStatusStore.value);
+			useEffect(() => {
+				setupStatusStore.listeners.add(setStatus);
+				if (setupStatusStore.value !== null) setStatus(setupStatusStore.value);
+				return () => { setupStatusStore.listeners.delete(setStatus); };
+			}, []);
+			return status;
+		}
 		const guideVisible = (name) => onboardingFor(name) !== null && !guideSnoozed.has(name) && !onboardingDone(guideStorage(), name);
-		function GuideCard({ name, rect }) {
+		function GuideCard({ name, rect, onBeforeFill }) {
 			const [, bump] = useState(0);
 			const filling = useRef(false);
+			const setupStatus = useSetupStatus();
 			const guide = onboardingFor(name);
 			if (!guideVisible(name)) return null;
+			const checks = setupChecklistFor(name, setupStatus);
 			const finish = () => {
 				markOnboardingDone(guideStorage(), name);
 				guideSnoozed.add(name);
 				bump((n) => n + 1);
 				notifyPending();
 			};
-			const width = Math.min(rect.width, 420);
+			const mascotPx = checks.length > 0 ? 92 : GUIDE_MASCOT_PX;
+			const width = Math.min(rect.width, 440);
 			// 矮窗口里先收起吉祥物，再让正文滚动，不把卡片顶出屏幕
 			const room = Math.max(rect.top - 18, 120);
-			const showMascot = room >= GUIDE_MASCOT_PX + 200;
+			const showMascot = room >= mascotPx + 220;
 			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style: { left: rect.left, bottom: window.innerHeight - rect.top + 10, width, maxHeight: room } },
-				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: GUIDE_MASCOT_PX, draggable: false }),
+				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: mascotPx, draggable: false }),
 				h("div", { className: "cc-guide-body" },
 					h("div", { className: "cc-guide-title" }, h("b", null, name), ` · 新手引导：${guide.title}`),
 					h("p", { className: "cc-guide-say" }, guide.say),
+					checks.length > 0 && h("div", { className: "cc-guide-checks", "aria-label": "环境与前置插件检查" },
+						checks.map((item) => h("div", { key: item.id, className: "cc-guide-check", "data-ready": item.ready || undefined },
+							h("span", { className: "cc-guide-check-dot", "aria-hidden": true }, item.ready ? "✓" : "○"),
+							h("span", { className: "cc-guide-check-name" }, item.label),
+							h("span", { className: "cc-guide-check-hint" }, item.hint)))),
 					h("ol", { className: "cc-guide-steps" }, guide.steps.map((step, index) => h("li", { key: index }, step))),
 					h("div", { className: "cc-guide-actions" },
 						h("button", { type: "button", className: "cc-guide-go", onClick: () => {
 							if (filling.current) return;
 							filling.current = true;
-							fillComposer(rect.card, guide.prompt).then((filled) => {
-								filling.current = false;
-								if (filled) finish();
-							});
+							Promise.resolve()
+								.then(() => (typeof onBeforeFill === "function" ? onBeforeFill() : rect.card))
+								.then((targetCard) => fillComposer(targetCard ?? rect.card, guide.prompt))
+								.then((filled) => {
+									filling.current = false;
+									if (filled) finish();
+								})
+								.catch(() => { filling.current = false; });
 						} }, "带我设置"),
 						h("button", { type: "button", className: "cc-guide-done", onClick: finish }, "已完成"),
 						h("button", { type: "button", className: "cc-guide-later", onClick: () => {
@@ -5654,27 +5801,6 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				flow.setAttribute("data-cc-waiting", waitValue);
 				return () => flow.removeAttribute("data-cc-waiting");
 			}, [waitValue, flowCard]);
-			// 侧栏底部用户栏的分割线对齐单行输入框的上沿：高度 = 用户栏下沿 − 输入框上沿（按单行高度算，输入变多行时线不跟着跳）
-			const cardBottom = rect?.bottom;
-			useEffect(() => {
-				if (cardBottom === void 0) return void 0;
-				let timer = 0;
-				const apply = (retry) => {
-					const foot = document.querySelector(".cc-foot");
-					if (foot === null) {
-						// 用户栏可能比输入框晚一点画出来，再等一次
-						if (retry) timer = setTimeout(() => apply(false), 600);
-						return;
-					}
-					const height = Math.round(foot.getBoundingClientRect().bottom - (cardBottom - CARD_ONE_LINE_PX));
-					if (height >= 40 && height <= 200) document.documentElement.style.setProperty("--cc-foot-h", `${height}px`);
-					// 用户栏下沿到窗口底还有一截空隙：内容在「分割线 → 窗口底」之间居中，所以上内边距补上这一截
-					const gap = Math.round(window.innerHeight - foot.getBoundingClientRect().bottom);
-					if (gap >= 0 && gap <= 40) document.documentElement.style.setProperty("--cc-foot-gap", `${gap}px`);
-				};
-				apply(true);
-				return () => clearTimeout(timer);
-			}, [cardBottom]);
 			// 只标记主会话这一张卡片（右栏 Worker 记录也有输入框卡片，不能波及）
 			const card = rect?.card ?? null;
 			useEffect(() => {
@@ -5903,16 +6029,19 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			}, "pod-ui: boot splash");
 			ctx.uiConversation.events.register(workflowMemberLabelDefinition);
 			let podConfigActive = true;
+			const boardDisposers = [];
 			ctx.effect(() => () => {
 				podConfigActive = false;
+				for (const stop of boardDisposers.splice(0)) stop();
 			}, "pod-ui: config");
 			loadPodConfig().then((loaded) => {
 				if (!podConfigActive) return;
-				if (loaded.externalBoards.gemini) startGeminiBoard(ctx.remote.workspaceFiles);
-				if (loaded.externalBoards.muse) startMuseBoard(ctx.remote.workspaceFiles);
+				if (loaded.externalBoards.gemini) startGeminiBoard(ctx.remote.workspaceFiles, boardDisposers);
+				if (loaded.externalBoards.muse) startMuseBoard(ctx.remote.workspaceFiles, boardDisposers);
 			});
+			loadSetupStatus();
 			turnTimes.session = ctx.remote.session;
-			startModuleStatus(ctx.remote.workspaceFiles);
+			ctx.effect(() => startModuleStatus(ctx.remote.workspaceFiles), "pod-ui: module status");
 			const renameSession = async (id, title) => {
 				if (typeof ctx.sessions.rename === "function") await ctx.sessions.rename(id, title);
 				else await renameViaGateway(id, title);
@@ -6072,7 +6201,16 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					}
 				})
 			}, HeaderMore));
-			ctx.slots.inject("conversation.hero.brand.mark", () => ctx.slots.register({ name: "conversation.hero.brand.mark", priority: 10 }, HeroMark));
+			ctx.slots.inject("conversation.hero.brand.mark", () => ctx.slots.register({
+				name: "conversation.hero.brand.mark",
+				priority: 10,
+				inject: () => ({
+					startMain: (byId) => {
+						beginPending({ kind: "main", name: MAIN_TITLE, previousMain: pickRouterId(byId), dir: MAIN_DIR }, byId);
+						return startSession(MAIN_DIR);
+					}
+				})
+			}, HeroMark));
 			ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register({
 				name: "conversation.composer.dock",
 				id: "pod-bubbles",

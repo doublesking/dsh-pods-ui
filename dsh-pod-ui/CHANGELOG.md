@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.1.0
+
+- 真正开箱即用：新增宿主侧幂等自动初始化模块（`lib/bootstrap.js`）与内置通用模板（`templates/`），市场一键安装后首次启动自动补齐全局回复风格准则（`~/.dsh/AGENTS.md`）、两层转存文件记忆系统（`~/work/memory/*`）、每日账本与复盘目录（`.agent-log/`、`review/`、`.trash/`、`out/`）及五大模块准则（仅创建缺失文件，绝不覆盖已有配置，支持 `autoSeed: false` 关闭）。
+- 新增只读就绪状态路由 `GET /api/dsh-pod-ui/setup-status` 与 **Pod 主会话首屏新手引导卡**：首次打开自动展示记忆/回复风格、邮件插件（`dsh-email`）与登录门插件（`dsh-auth-gate`）就绪状态，点击「带我设置」自动绑定工作区并启动首次个性化初始化对话。
+- 公开仓全局与五大模块准则全面脱敏通用化，清除所有个人环境硬编码；`deploy/install.sh` 新增 `--full` 一键全装（含 `dsh-email` + 打好 Glow 免 token 补丁的 `dsh-auth-gate@0.23.1` + 记忆与账本目录初始化）。
+- 在中英市场详情页、仓库 README 与引导卡中醒目标明两个前置配套插件（`dsh-email`、`dsh-auth-gate`）。
+
+## 3.0.2
+
+- 修复窄屏 / 移动端（`<= 560px`）下顶部星铃精灵图相对容器向下溢出 36px 导致「星铃 · 待命中」胶囊叠压在立绘腿部的问题，改为相对容器贴底居中缩放。
+- 修复 Gemini / Muse / 模块状态板在插件热重载或卸载时未注销 `visibilitychange` 监听器与定时器的资源泄漏，纳入 `ctx.effect` 统一清理。
+- 全面就绪 DSH 插件市场：补齐 MIT 开源协议（`LICENSE`）、去掉 `private: true`、新增 `publishConfig.access = "public"`、顶层 `icon` 字段、`locale/en.json` + `locale/zh.json`（含 `meta.detail`）、双语 README（`README.md` / `README.zh.md`）与包内自包含展示截图（`assets/screenshots/*.png`），并附带符合官方 `format: 1` 规范的市场索引模板与自动化市场准入测试。
+- 同步 `deploy/dsh-auth-gate/patches/dsh-auth-gate@0.23.1.patch` 进程内直签宿主 Cookie 补丁，消除域名直连触发 `dsh web authentication required` 与登录后 `?token=` 跳转。
+
+## 3.0.1
+
+- 左下角用户栏固定为低一档高度（64px），去掉首次进入时由高到低的动态重算跳变。
+- 所有主区域会话（含主会话与各模块）统一隐藏左上角重复的头像与标题栏，仅右侧 Worker 子会话保留头部标题。
+- 星铃与状态气泡整体上移并收紧间距，桌面与窄屏均减少顶部留白。
+
 ## 3.0.0
 
 - 大版本更新：以星铃为中心的实时会话状态体验，README 补充六种形态、实时任务气泡及桌面/手机界面图；沿用现有配置，不需要迁移。

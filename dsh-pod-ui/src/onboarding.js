@@ -1,18 +1,45 @@
-// 模块新手引导：第一次进入内置模块时，吉祥物在输入框上方给出这一步该做什么，「带我设置」把引导话术填进输入框交给模块自己去做。
+// 新手引导：首次进入 Pod 主会话或内置模块时，星铃在输入框上方给出这一步该做什么与前置插件状态，「带我设置」把引导话术填进输入框交给对应会话自己去做。
 // 不依赖 DOM 和 node:*，单测直接导入；构建时内嵌进 lib/client.js。
 export const ONBOARDING_KEY_PREFIX = "pod-ui:onboarded:";
 
+export const POD_PREREQUISITE_PLUGINS = Object.freeze([
+	Object.freeze({
+		key: "email",
+		name: "dsh-email",
+		label: "邮件插件（dsh-email）",
+		purpose: "Inbox 邮件管家必需",
+		installCmd: "dsh plugin add dsh-email"
+	}),
+	Object.freeze({
+		key: "authGate",
+		name: "dsh-auth-gate",
+		label: "登录门插件（dsh-auth-gate）",
+		purpose: "公网访问密码保护推荐",
+		installCmd: "dsh plugin add dsh-auth-gate@0.23.1"
+	})
+]);
+
 export const POD_ONBOARDING = Object.freeze({
+	Pod: Object.freeze({
+		portrait: "xingling-wave",
+		title: "欢迎来到 DSH Pods",
+		say: "嗨，我是星铃！记忆系统、每日账本和回复风格都已备好～",
+		steps: Object.freeze([
+			"记忆库与每日账本自动落盘，跨会话不丢上下文",
+			"点「带我设置」，认识你并记下今天第一条账本"
+		]),
+		prompt: "嗨星铃，帮我完成 DSH Pods 首次初始化：1）先用你轻快的口语短气泡风格打个招呼；2）检查 ~/work/memory/INDEX.md、~/work/memory/user.md 和 ~/work/.agent-log/ 是否就绪，如果缺了就按准则补齐，并帮我记下今天的第一条初始化账本；3）问我怎么称呼、所在时区以及回复风格偏好，等我回答后写进 ~/work/memory/user.md；4）顺便用 email_health 检查邮件插件（dsh-email）是否已就绪，没装就告诉我怎么装。"
+	}),
 	Inbox: Object.freeze({
 		portrait: "xingling-wave",
 		title: "连接邮箱",
-		say: "嗨，我是 Inbox！先把邮箱连上，我才能帮你看新邮件、整理待办、起草回复～",
+		say: "嗨，我是 Inbox！先把前置邮件插件和邮箱连上，我才能帮你看新邮件、整理待办、起草回复～",
 		steps: Object.freeze([
-			"安装时勾选了邮件插件（dsh-email）才有邮件工具",
+			"先确认已安装前置邮件插件：dsh plugin add dsh-email",
 			"在 dsh 设置的邮件页里添加账号，授权码只填在设置页",
-			"回来点「带我设置」，我检查一遍还差哪一步"
+			"回来点「带我设置」，我用 email_health 检查一遍还差哪一步"
 		]),
-		prompt: "帮我完成邮箱初始化：先用 email_health 检查邮件插件和账号状态，告诉我还差哪一步、去哪里填。没有 email_* 工具就告诉我邮件插件没装、怎么装。账号密码和授权码我自己在设置页里填，不要让我发在聊天里。"
+		prompt: "帮我完成邮箱初始化：先用 email_health 检查邮件插件（dsh-email）和账号状态，告诉我还差哪一步、去哪里填。没有 email_* 工具就告诉我怎么执行 dsh plugin add dsh-email 安装。账号密码和授权码我自己在设置页里填，不要让我发在聊天里。"
 	}),
 	Todo: Object.freeze({
 		portrait: "xingling-thumbs-up",
@@ -45,7 +72,7 @@ export const POD_ONBOARDING = Object.freeze({
 			"需要 root 的安装步骤我只出操作单，你来执行",
 			"装好后我打开一个网页验证"
 		]),
-		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-debug/tree/main/deploy/browser 的说明，列出这台机器还缺的安装步骤，需要 root 的命令只给我操作单，不要自己执行；装好后打开 https://example.com 验证。"
+		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-ui/tree/main/deploy/browser 的说明，列出这台机器还缺的安装步骤，需要 root 的命令只给我操作单，不要自己执行；装好后打开 https://example.com 验证。"
 	}),
 	Radar: Object.freeze({
 		portrait: "xingling-cheer",
@@ -62,6 +89,47 @@ export const POD_ONBOARDING = Object.freeze({
 
 export function onboardingFor(name) {
 	return typeof name === "string" && Object.hasOwn(POD_ONBOARDING, name) ? POD_ONBOARDING[name] : null;
+}
+
+/** 根据宿主返回的 setup-status 生成引导卡里的就绪检查行（纯函数，便于单测）。 */
+export function setupChecklistFor(name, status) {
+	if (status == null || typeof status !== "object") return [];
+	const emailInstalled = status.plugins?.email?.installed === true;
+	const gateInstalled = status.plugins?.authGate?.installed === true;
+	if (name === "Pod") {
+		const memoryAndStyle = status.memoryReady === true && status.rulesReady === true;
+		return [
+			{
+				id: "memory",
+				label: "记忆与回复风格",
+				ready: memoryAndStyle,
+				hint: memoryAndStyle ? "已自动就绪" : "待初始化"
+			},
+			{
+				id: "email",
+				label: "dsh-email",
+				ready: emailInstalled,
+				hint: emailInstalled ? "已安装" : "Inbox 必需：dsh plugin add dsh-email"
+			},
+			{
+				id: "authGate",
+				label: "dsh-auth-gate",
+				ready: gateInstalled,
+				hint: gateInstalled ? "已启用" : "公网推荐：dsh plugin add dsh-auth-gate@0.23.1"
+			}
+		];
+	}
+	if (name === "Inbox") {
+		return [
+			{
+				id: "email",
+				label: "前置插件 dsh-email",
+				ready: emailInstalled,
+				hint: emailInstalled ? "已安装，前往设置 → 邮件添加账号" : "未安装：dsh plugin add dsh-email"
+			}
+		];
+	}
+	return [];
 }
 
 export function onboardingDone(storage, name) {
