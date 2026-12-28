@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.0
+
+- **调度急停与子智能体运行时护栏**：
+  - 新增全局一键急停与按模块单独暂停/恢复（`lib/control-state.js`、`~/.dsh/pod-control.json` + 工作区只读策略镜像 `.pod-runtime-policy.json`）；暂停瞬间通过 `interruptByParent` 立即中止对应运行中的子智能体，侧栏展示「全局急停中」横幅与模块「已暂停」徽章。
+  - 侧栏顶部新增跨模块 **「待你拍板（Waiting for You）」** 聚合栏，实时汇总所有会话/子智能体的 `pendingInteraction`、Muse 审批中任务与密文保险箱待填申请单，一键直达对应会话或密文卡。
+  - 新增可配置子智能体护栏（连续无进展续跑熔断、同一报错 3 次熔断、分级拍板、外部不可信输入降权、合并收割唤醒）并同步写入默认 `AGENTS.md` 模板。
+- **宿主密文保险箱与代理注入**：
+  - 新增 AES-256-GCM 宿主密文保险箱（`lib/secret-vault.js`，独立 `0600` 存储于 `~/.dsh/pod-secrets.vault.json` 与 `~/.dsh/pod-secrets.key`），支持密文申请单输入卡、版本轮换与即时撤销擦除，API 与聊天上下文永不回显明文。
+  - 提供两类受信任宿主代注入消费者：`secret_http`（强制公网 HTTPS + `allowedHosts` 域名白名单 + 响应密文自动擦除）与独立环境变量注入 CLI（`lib/secret-exec.js`，自动擦除子进程 stdout/stderr 回显）。
+
 ## 3.2.0
 
 - **记忆工作台与 Git 演化**：`memory/*.md` 升级为可编辑工作台（`.agent-log/*` 每日账本保持纯只读），新增 `INDEX.md` 加载预算进度条（200 行 / 24 KB，80% 预警、超限提醒与一键归档至 `memory/archive.md`）、`0600` 原子写盘、写前密钥自动脱敏、乐观锁防覆盖 Agent 新写入，以及基于 `memory/.git` 的历史提交、彩色 Diff 与一键回滚。

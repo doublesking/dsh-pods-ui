@@ -1,9 +1,9 @@
 /**
- * Pod 唯一入口 UI，宿主半侧（3.2.0）：
+ * Pod 唯一入口 UI，宿主半侧（3.3.0）：
  * 1. 读行配置并经只读路由交给浏览器半侧（exports["./client"]）；
  * 2. 幂等初始化工作区目录、转存文件记忆系统、每日账本、全局回复风格与默认模块准则（只建缺失、绝不覆盖）；
- * 3. 提供开箱就绪状态路由、记忆治理与 Git 演化路由（预算条/写前脱敏/乐观锁/历史/Diff/回滚/归档）；
- * 4. 提供零 LLM 只读健康巡检 Sentinel、无状态场景预设包导入/导出，以及外部 IM 消息桥接路由。
+ * 3. 提供开箱就绪状态、记忆治理与 Git 演化、零 LLM 健康巡检 Sentinel、无状态场景预设包与外部 IM 消息桥接路由；
+ * 4. 提供调度急停（全局/按模块暂停）、子智能体运行时护栏配置，以及 AES-256-GCM 宿主密文保险箱与代理注入路由。
  */
 import { mkdir } from "node:fs/promises";
 import os from "node:os";
@@ -13,6 +13,9 @@ import {
 	POD_BRIDGE_STATUS_ROUTE,
 	POD_BRIDGE_TEST_ROUTE,
 	POD_CONFIG_ROUTE,
+	POD_CONTROL_GUARDRAILS_ROUTE,
+	POD_CONTROL_PAUSE_ROUTE,
+	POD_CONTROL_STATE_ROUTE,
 	POD_ENSURE_DIR_ROUTE,
 	POD_MEMORY_ARCHIVE_ROUTE,
 	POD_MEMORY_DIFF_ROUTE,
@@ -24,6 +27,12 @@ import {
 	POD_PRESETS_EXPORT_ROUTE,
 	POD_PRESETS_IMPORT_ROUTE,
 	POD_PRESETS_LIST_ROUTE,
+	POD_SECRETS_DISMISS_ROUTE,
+	POD_SECRETS_HTTP_ROUTE,
+	POD_SECRETS_LIST_ROUTE,
+	POD_SECRETS_REQUEST_ROUTE,
+	POD_SECRETS_REVOKE_ROUTE,
+	POD_SECRETS_SET_ROUTE,
 	POD_SENTINEL_ROUTE,
 	POD_SETUP_STATUS_ROUTE,
 	ensurableDirs,
@@ -48,6 +57,15 @@ import {
 import { formatSentinelSummary, runSentinelScan } from "./sentinel.js";
 import { exportPresetPack, importPresetPack, listBuiltinPresets } from "./preset-pack.js";
 import { loadBridgeConfig, publicBridgeStatus, saveBridgeConfig, sendBridgeMessage } from "./im-bridge.js";
+import { loadControlState, setPauseState, updateGuardrails } from "./control-state.js";
+import {
+	createSecretRequest,
+	dismissSecretRequest,
+	listVaultStatus,
+	revokeSecret,
+	secretHttpFetch,
+	setSecret
+} from "./secret-vault.js";
 
 export const name = "dsh-pod-ui";
 export const inject = [];
@@ -238,6 +256,47 @@ export function apply(ctx, config = {}, make = mkdir, seed = bootstrapPodWorkspa
 			if (text.trim() === "") return json(400, { ok: false, error: "通知正文不能为空" });
 			const res = await sendBridgeMessage(dshHome, { title, text });
 			return json(res.status ?? (res.ok ? 200 : 502), res);
+		});
+
+		// 调度急停与子智能体运行时护栏（3.3.0）
+		add(POD_CONTROL_STATE_ROUTE, ["GET"], async () => json(200, { ok: true, state: await loadControlState(dshHome) }));
+		add(POD_CONTROL_PAUSE_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await setPauseState(dshHome, resolved.workDir, body);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
+		});
+		add(POD_CONTROL_GUARDRAILS_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await updateGuardrails(dshHome, resolved.workDir, body);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
+		});
+
+		// 宿主加密密文保险箱与代理注入（3.3.0，绝不回显明文）
+		add(POD_SECRETS_LIST_ROUTE, ["GET"], async () => json(200, { ok: true, ...(await listVaultStatus(dshHome)) }));
+		add(POD_SECRETS_SET_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await setSecret(dshHome, body);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
+		});
+		add(POD_SECRETS_REVOKE_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await revokeSecret(dshHome, body.id);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
+		});
+		add(POD_SECRETS_REQUEST_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await createSecretRequest(dshHome, body);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
+		});
+		add(POD_SECRETS_DISMISS_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await dismissSecretRequest(dshHome, body.id);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
+		});
+		add(POD_SECRETS_HTTP_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await secretHttpFetch(dshHome, body);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
 		});
 	});
 }

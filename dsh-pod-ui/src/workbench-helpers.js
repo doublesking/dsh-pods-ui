@@ -3,6 +3,8 @@
 export const CONSOLE_TABS = [
 	{ id: "memory", label: "记忆治理" },
 	{ id: "sentinel", label: "健康巡检" },
+	{ id: "control", label: "调度与急停" },
+	{ id: "secrets", label: "密文保险箱" },
 	{ id: "presets", label: "场景预设包" },
 	{ id: "bridge", label: "外部 IM 桥接" }
 ];
@@ -58,4 +60,69 @@ export function sentinelStatusMeta(status) {
 		case "warn": return { label: "需留意", tone: "warn" };
 		default: return { label: "健康", tone: "ok" };
 	}
+}
+
+/**
+ * 聚合跨模块「待我拍板（Waiting for You）」条目：
+ * 1) 任何会话 / 子智能体的实时 pendingInteraction（审批或提问）；
+ * 2) Muse 外援审批中的任务；
+ * 3) 宿主密文保险箱中待填写的密文申请单。
+ */
+export function collectWaitingItems({ byId = {}, sessionStatusMap = null, museTasks = [], secretRequests = [], routerId = null } = {}) {
+	const items = [];
+	const seenSessions = new Set();
+
+	if (sessionStatusMap && typeof sessionStatusMap.forEach === "function") {
+		sessionStatusMap.forEach((st, sid) => {
+			if (!st?.pendingInteraction) return;
+			const summary = byId?.[sid];
+			const targetSessionId = summary?.parentId && byId?.[summary.parentId] ? summary.parentId : sid;
+			if (seenSessions.has(targetSessionId)) return;
+			seenSessions.add(targetSessionId);
+			const target = byId?.[targetSessionId];
+			const label = targetSessionId === routerId
+				? "Pod 主会话"
+				: (target?.title || summary?.title || "后台任务").trim();
+			items.push({
+				id: `session:${targetSessionId}`,
+				kind: "approval",
+				title: `${label} 等待你的确认`,
+				sub: summary?.parentId ? "子智能体触发红线审批 / 提问" : "当前会话有待拍板动作",
+				sessionId: targetSessionId
+			});
+		});
+	}
+
+	for (const task of Array.isArray(museTasks) ? museTasks : []) {
+		if (task?.status !== "awaiting-approval") continue;
+		items.push({
+			id: `muse:${task.id}`,
+			kind: "muse",
+			title: `Muse 等待审批：${task.title || task.id}`,
+			sub: "点击前往 Surf / 会话处理",
+			sessionId: task.sessionId ?? routerId
+		});
+	}
+
+	for (const req of Array.isArray(secretRequests) ? secretRequests : []) {
+		if (!req?.id) continue;
+		items.push({
+			id: `secret:${req.id}`,
+			kind: "secret",
+			title: `待填写密文：${req.label || req.id}`,
+			sub: req.reason || `请求方：${req.requestedBy || "Pod"}（加密入库，不进对话）`,
+			secretId: req.id
+		});
+	}
+
+	return items;
+}
+
+/** 判断模块名或目录是否处于暂停状态（全局急停或单模块暂停）。 */
+export function isModulePaused(controlState, name, slug = null) {
+	if (!controlState || typeof controlState !== "object") return false;
+	if (controlState.globalPaused === true) return true;
+	const paused = controlState.pausedModules ?? {};
+	const key = typeof slug === "string" && slug !== "" ? slug.toLowerCase() : String(name ?? "").trim().toLowerCase();
+	return Boolean(key && paused[key]);
 }

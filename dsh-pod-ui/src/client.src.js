@@ -79,6 +79,57 @@ window.__ModuleLoader__.load({
 				}
 			};
 		})();
+		// 急停控制状态 + 待填密文申请单 + 跨组件打开控制台某页签（轻量订阅，随宿主路由同步）
+		const podLiveStore = (() => {
+			const listeners = new Set();
+			let state = { control: null, secretRequests: [], loaded: false };
+			let openConsoleFn = null;
+			let inflight = null;
+			const emit = () => {
+				for (const listener of listeners) listener();
+			};
+			const refresh = () => {
+				if (inflight) return inflight;
+				inflight = Promise.all([
+					fetch(POD_CONTROL_STATE_ROUTE, { credentials: "same-origin", headers: { Accept: "application/json" } }).then((r) => r.ok ? r.json() : null).catch(() => null),
+					fetch(POD_SECRETS_LIST_ROUTE, { credentials: "same-origin", headers: { Accept: "application/json" } }).then((r) => r.ok ? r.json() : null).catch(() => null)
+				]).then(([ctrl, sec]) => {
+					state = {
+						control: ctrl?.state ?? state.control,
+						secretRequests: Array.isArray(sec?.requests) ? sec.requests : state.secretRequests,
+						loaded: true
+					};
+					emit();
+				}).finally(() => {
+					inflight = null;
+				});
+				return inflight;
+			};
+			return {
+				get: () => state,
+				subscribe: (listener) => {
+					listeners.add(listener);
+					if (!state.loaded && !inflight) refresh();
+					return () => listeners.delete(listener);
+				},
+				refresh,
+				setControl: (control) => {
+					state = { ...state, control, loaded: true };
+					emit();
+				},
+				setSecretRequests: (secretRequests) => {
+					state = { ...state, secretRequests: Array.isArray(secretRequests) ? secretRequests : [], loaded: true };
+					emit();
+				},
+				registerConsoleOpener: (fn) => {
+					openConsoleFn = fn;
+					return () => { if (openConsoleFn === fn) openConsoleFn = null; };
+				},
+				openConsole: (tab = "memory") => {
+					openConsoleFn?.(tab);
+				}
+			};
+		})();
 		// 主会话 id：BrandMark 一直挂着，记下来给左下角菜单读账本和记忆用
 		let knownRouterId = null;
 		// 输入框附件暂存：dsh 切换会话时会丢掉未发送的附件（草稿只存文字），Pod 记住用户加进来的文件，切回会话时重新加回
@@ -1368,6 +1419,21 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[ari
 .cc-form-field label { font-weight: 500; opacity: .82; }
 .cc-check-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; align-items: center; }
 .cc-check-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.cc-side-alert { margin: 4px 8px 6px; padding: 7px 10px; border-radius: 10px; font-size: 11.5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(224, 70, 70, .12); border: .5px solid rgba(224, 70, 70, .35); color: #b91c1c; }
+[data-ds-dark-theme] .cc-side-alert { color: #fca5a5; background: rgba(224, 70, 70, .18); }
+.cc-wait-box { margin: 4px 8px 6px; border-radius: 11px; border: .5px solid rgba(229, 154, 0, .38); background: rgba(229, 154, 0, .1); overflow: hidden; }
+[data-ds-dark-theme] .cc-wait-box { background: rgba(229, 154, 0, .14); border-color: rgba(253, 224, 71, .3); }
+.cc-wait-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 10px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
+.cc-wait-list { display: grid; gap: 2px; padding: 0 6px 6px; }
+.cc-wait-item { display: grid; gap: 1px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .55); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cc-wait-item:hover { background: rgba(255, 255, 255, .85); }
+[data-ds-dark-theme] .cc-wait-item { background: rgba(20, 24, 38, .48); }
+[data-ds-dark-theme] .cc-wait-item:hover { background: rgba(20, 24, 38, .75); }
+.cc-wait-item b { font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-wait-item small { font-size: 10.5px; opacity: .72; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-mod-paused { margin-left: 5px; padding: 1px 5px; border-radius: 5px; font-size: 10px; font-style: normal; font-weight: 600; background: rgba(224, 70, 70, .14); color: #b91c1c; vertical-align: 1px; }
+[data-ds-dark-theme] .cc-mod-paused { color: #fca5a5; background: rgba(224, 70, 70, .2); }
+.cc-wb-tabs { flex-wrap: wrap; }
 /* 设置 →「个人资料」 */
 .cc-profile { display: grid; gap: 16px; max-width: 420px; font-size: 13px; }
 .cc-profile-card { display: flex; align-items: center; gap: 10px; }
@@ -2617,14 +2683,17 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				}));
 		}
 
-		function ModuleList({ useSessions, workspacesList, openSession, startSession, search, wide }) {
+		function ModuleList({ useSessions, useSessionStatus, workspacesList, openSession, startSession, search, wide }) {
 			usePodConfig();
 			// getSnapshot / subscribe 是方法（内部用 this），必须带着 workspacesList 调用
 			const subscribe = useCallback((listener) => workspacesList.subscribe(listener), [workspacesList]);
 			const snapshot = useSyncExternalStore(subscribe, () => workspacesList.getSnapshot());
 			const byId = useSessions((s) => s.byId);
+			const sessionStatusMap = typeof useSessionStatus === "function" ? useSessionStatus((s) => s) : null;
+			const live = useSyncExternalStore(podLiveStore.subscribe, podLiveStore.get);
 			const [routerState, routerPulse] = useRouterStatus(useSessions, true);
 			const [query, setQuery] = useState("");
+			const [waitExpanded, setWaitExpanded] = useState(true);
 			const seen = useSeen(byId, mainViewSessionId(byId));
 			const geminiTasks = useGeminiTasks(null);
 			const museTasks = useMuseTasks(null);
@@ -2660,21 +2729,59 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			// 派出去的 Gemini / Muse 还在跑也算
 			const museCountFor = (summary) => summary == null ? 0 : museBusyCount(museVisible(summary.id, byId), museTasks);
 			const running = (summary) => summary != null && (summary.running === true || busyParents.has(summary.id) || geminiBusyCount(geminiOwnerOf(summary.id, byId), geminiTasks) > 0 || museCountFor(summary) > 0);
-			const row = ({ key, seed, isRouter, name, desc, summary, sub, onClick }) => h("button", {
+			const waitingItems = collectWaitingItems({
+				byId,
+				sessionStatusMap,
+				museTasks,
+				secretRequests: live.secretRequests,
+				routerId
+			});
+			const globalPaused = live.control?.globalPaused === true;
+			const resumeGlobal = () => {
+				apiJson(POD_CONTROL_PAUSE_ROUTE, { method: "POST", body: JSON.stringify({ scope: "global", paused: false }) }).then((res) => {
+					if (res.ok && res.data?.state) podLiveStore.setControl(res.data.state);
+				});
+			};
+			const row = ({ key, seed, isRouter, name, desc, summary, sub, paused, onClick }) => h("button", {
 				key, type: "button", className: "cc-mod", "aria-current": summary != null && summary.id === currentId ? "true" : undefined, onClick,
 				"aria-label": isUnread(summary, seen, currentId) ? `${name}（有新消息）` : undefined
 			},
 			h(SessionAvatar, { id: seed, isRouter, running: running(summary), routerState, routerPulse, unread: isUnread(summary, seen, currentId) && !running(summary) }),
-			h("span", { className: "cc-mod-name" }, name, desc ? h("em", null, desc) : null),
+			h("span", { className: "cc-mod-name" }, name, desc ? h("em", null, desc) : null, paused ? h("span", { className: "cc-mod-paused" }, "已暂停") : null),
 			h("span", { className: "cc-mod-time" }, summary == null ? "" : shortTime(timeOf(summary))),
 			h("span", { className: "cc-mod-sub", "data-running": running(summary) || undefined },
-				oneLineStatus(summary, running(summary), summary == null ? "" : helperText(workerCounts.get(summary.id) ?? 0, geminiBusyCount(geminiOwnerOf(summary.id, byId), geminiTasks), museCountFor(summary)), sub)));
+				paused ? "已暂停 · 可在控制台恢复" : oneLineStatus(summary, running(summary), summary == null ? "" : helperText(workerCounts.get(summary.id) ?? 0, geminiBusyCount(geminiOwnerOf(summary.id, byId), geminiTasks), museCountFor(summary)), sub)));
 			const router = routerId === null ? null : byId[routerId];
 			const modules = moduleEntries(byId, routerId);
 			return h("nav", { className: "cc-mods", "aria-label": "主会话与模块" },
 				searchBox,
+				globalPaused
+					? h("div", { className: "cc-side-alert", role: "status" },
+						h("span", null, "全局急停中 · 停止新派发"),
+						h("button", { type: "button", className: "cc-wb-btn", onClick: resumeGlobal }, "恢复"))
+					: null,
+				waitingItems.length > 0
+					? h("div", { className: "cc-wait-box", role: "region", "aria-label": "待你拍板" },
+						h("button", { type: "button", className: "cc-wait-head", onClick: () => setWaitExpanded((v) => !v) },
+							h("span", null, `待你拍板（${waitingItems.length}）`),
+							h("span", { style: { opacity: 0.65, fontSize: "11px" } }, waitExpanded ? "收起" : "展开")),
+						waitExpanded
+							? h("div", { className: "cc-wait-list" },
+								waitingItems.slice(0, 5).map((item) => h("button", {
+									key: item.id,
+									type: "button",
+									className: "cc-wait-item",
+									onClick: () => {
+										if (item.kind === "secret") podLiveStore.openConsole("secrets");
+										else if (item.sessionId) { endPending(); openSession(item.sessionId); }
+									}
+								},
+									h("b", null, item.title),
+									h("small", null, item.sub))))
+							: null)
+					: null,
 				// 主会话行一开始就画出来（会话列表约 1 秒后才到，等它会让这一行晚一拍蹦出来）；数据到了再补时间，之前点击不做事
-				row({ key: "pod-main", seed: "pod-main", isRouter: true, name: "Pod", desc: "主会话", summary: router ?? null, sub: "主会话 · 什么都可以交给我", onClick: () => {
+				row({ key: "pod-main", seed: "pod-main", isRouter: true, name: "Pod", desc: "主会话", summary: router ?? null, paused: globalPaused, sub: "主会话 · 什么都可以交给我", onClick: () => {
 					if (!router) return;
 					endPending();
 					openSession(router.id);
@@ -2682,6 +2789,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				h("div", { className: "cc-mods-group" }, "模块"),
 				modules.map((entry) => row({
 					key: entry.summary?.id ?? entry.name, seed: entry.name, isRouter: false, name: entry.name, desc: entry.desc, summary: entry.summary,
+					paused: isModulePaused(live.control, entry.name, moduleSlugOf(entry.dir, MAIN_DIR)),
 					sub: "待命中", onClick: () => openModuleEntry(entry, byId, openSession, startSession)
 				})));
 		}
@@ -3245,14 +3353,20 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 						hits.length > 0 ? h("ul", { className: "cc-find-list" }, hits.map(hitRow)) : null))), document.body);
 		}
 
-		/** Pod 控制台：集中提供「记忆治理 / 健康巡检 Sentinel / 无状态场景预设包 / 外部 IM 桥接」。 */
-		function PodConsole({ open, initialTab = "memory", onClose, onOpenMemory }) {
+		/** Pod 控制台：集中提供「记忆治理 / 健康巡检 Sentinel / 调度与急停 / 密文保险箱 / 无状态预设包 / 外部 IM 桥接」。 */
+		function PodConsole({ open, initialTab = "memory", onClose, onOpenMemory, onOpenSession, byId, sessionStatusMap, routerId, onInterruptWorkers }) {
 			const [tab, setTab] = useState(initialTab);
 			const [memOverview, setMemOverview] = useState(null);
 			const [memLoading, setMemLoading] = useState(false);
 			const [archiving, setArchiving] = useState(false);
 			const [sentinel, setSentinel] = useState(null);
 			const [sentinelLoading, setSentinelLoading] = useState(false);
+			const [controlState, setControlState] = useState(null);
+			const [guardForm, setGuardForm] = useState({ maxStallContinuations: 2, maxIdenticalErrors: 3, parentDecidesNonRedline: true, untrustedInputDemotion: true, coalesceWakes: true });
+			const [vault, setVault] = useState({ secrets: [], requests: [] });
+			const [secretForm, setSecretForm] = useState({ id: "", label: "", envVar: "", allowedHosts: "", value: "" });
+			const [reqValues, setReqValues] = useState({});
+			const [confirmRevokeId, setConfirmRevokeId] = useState(null);
 			const [presets, setPresets] = useState([]);
 			const [presetText, setPresetText] = useState("");
 			const [presetPreview, setPresetPreview] = useState(null);
@@ -3266,6 +3380,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				if (open) {
 					setTab(initialTab);
 					setMsg(null);
+					setConfirmRevokeId(null);
 				}
 			}, [open, initialTab]);
 
@@ -3294,6 +3409,24 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				else setMsg({ tone: "error", text: res.data?.error || "运行 Sentinel 巡检失败" });
 			}, []);
 
+			const loadControl = useCallback(async () => {
+				const res = await apiJson(POD_CONTROL_STATE_ROUTE);
+				if (res.ok && res.data?.state) {
+					setControlState(res.data.state);
+					podLiveStore.setControl(res.data.state);
+					if (res.data.state.guardrails) setGuardForm({ ...res.data.state.guardrails });
+				}
+			}, []);
+
+			const loadVault = useCallback(async () => {
+				const res = await apiJson(POD_SECRETS_LIST_ROUTE);
+				if (res.ok) {
+					const next = { secrets: res.data.secrets ?? [], requests: res.data.requests ?? [] };
+					setVault(next);
+					podLiveStore.setSecretRequests(next.requests);
+				}
+			}, []);
+
 			const loadPresets = useCallback(async () => {
 				const res = await apiJson(POD_PRESETS_LIST_ROUTE);
 				if (res.ok) setPresets(res.data.presets ?? []);
@@ -3319,9 +3452,11 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				setMsg(null);
 				if (tab === "memory") loadMemoryOverview();
 				else if (tab === "sentinel") loadSentinel();
+				else if (tab === "control") { loadControl(); loadVault(); }
+				else if (tab === "secrets") loadVault();
 				else if (tab === "presets") loadPresets();
 				else if (tab === "bridge") loadBridge();
-			}, [open, tab, loadMemoryOverview, loadSentinel, loadPresets, loadBridge]);
+			}, [open, tab, loadMemoryOverview, loadSentinel, loadControl, loadVault, loadPresets, loadBridge]);
 
 			if (!open) return null;
 
@@ -3585,6 +3720,279 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 						h("div", { className: "cc-console-row" },
 							h("button", { type: "button", className: "cc-wb-btn", disabled: busy || !bridge?.configured, onClick: handleTestBridge }, "发送测试消息"),
 							h("button", { type: "button", className: "cc-wb-btn cc-wb-btn-primary", disabled: busy, onClick: handleSaveBridge }, busy ? "保存中…" : "保存配置"))));
+			} else if (tab === "control") {
+				const globalPaused = controlState?.globalPaused === true;
+				const waitingItems = collectWaitingItems({ byId, sessionStatusMap, secretRequests: vault.requests, routerId });
+				const togglePause = async (scope, modSlug, nextPaused) => {
+					setBusy(true);
+					const res = await apiJson(POD_CONTROL_PAUSE_ROUTE, {
+						method: "POST",
+						body: JSON.stringify({ scope, module: modSlug, paused: nextPaused })
+					});
+					let interrupted = 0;
+					if (res.ok && nextPaused && typeof onInterruptWorkers === "function") {
+						interrupted = await onInterruptWorkers(byId, scope, modSlug).catch(() => 0);
+					}
+					setBusy(false);
+					if (!res.ok) {
+						setMsg({ tone: "error", text: res.data?.error || "切换急停状态失败" });
+						return;
+					}
+					setControlState(res.data.state);
+					podLiveStore.setControl(res.data.state);
+					const label = scope === "global" ? "全局" : `模块 ${modSlug}`;
+					setMsg({
+						tone: nextPaused ? "warn" : "ok",
+						text: nextPaused
+							? `${label}已暂停${interrupted > 0 ? `，并已立即中止 ${interrupted} 个运行中的子智能体` : ""}`
+							: `${label}已恢复运行`
+					});
+				};
+				const saveGuardrails = async () => {
+					setBusy(true);
+					const res = await apiJson(POD_CONTROL_GUARDRAILS_ROUTE, { method: "POST", body: JSON.stringify(guardForm) });
+					setBusy(false);
+					if (!res.ok) {
+						setMsg({ tone: "error", text: res.data?.error || "保存护栏策略失败" });
+						return;
+					}
+					setControlState(res.data.state);
+					podLiveStore.setControl(res.data.state);
+					setMsg({ tone: "ok", text: "子智能体护栏策略已更新并同步至 .pod-runtime-policy.json" });
+				};
+				panel = h("div", { className: "cc-console-body" },
+					h("div", { className: "cc-console-card" },
+						h("div", { className: "cc-console-row" },
+							h("div", null,
+								h("b", { style: { fontSize: "13px", marginRight: "8px" } }, "全局一键急停（Pause All）"),
+								h("span", { className: "cc-badge", "data-tone": globalPaused ? "critical" : "ok" }, globalPaused ? "全局已暂停" : "正常运行中"),
+								h("small", { style: { display: "block", opacity: 0.72, marginTop: "3px" } }, "暂停后立即中止在跑的子智能体并停止新派发；完整保留记忆与会话，恢复即续。")),
+							h("button", {
+								type: "button",
+								className: globalPaused ? "cc-wb-btn cc-wb-btn-primary" : "cc-wb-btn cc-wb-btn-danger",
+								disabled: busy,
+								onClick: () => togglePause("global", null, !globalPaused)
+							}, globalPaused ? "恢复全局运行" : "一键全局急停"))),
+					h("div", { className: "cc-console-card" },
+						h("b", { style: { fontSize: "12.5px" } }, `待你拍板聚合队列（${waitingItems.length}）`),
+						waitingItems.length === 0
+							? h("small", { style: { opacity: 0.7 } }, "当前所有模块与子智能体都没有阻塞等待人工拍板的事项。")
+							: h("div", { className: "cc-console-grid" },
+								waitingItems.map((item) => h("div", { key: item.id, className: "cc-console-row" },
+									h("div", null,
+										h("b", { style: { fontSize: "12.5px", display: "block" } }, item.title),
+										h("small", { style: { opacity: 0.7 } }, item.sub)),
+									h("button", {
+										type: "button",
+										className: "cc-wb-btn",
+										onClick: () => {
+											if (item.kind === "secret") setTab("secrets");
+											else if (item.sessionId) { onClose(); onOpenSession?.(item.sessionId); }
+										}
+									}, item.kind === "secret" ? "去填写密文" : "直达会话"))))),
+					h("div", { className: "cc-console-card" },
+						h("b", { style: { fontSize: "12.5px" } }, "按模块暂停 / 恢复"),
+						h("div", { className: "cc-console-grid" },
+							MODULE_CATALOG.map((mod) => {
+								const slug = moduleSlugOf(mod.dir, MAIN_DIR) ?? mod.name.toLowerCase();
+								const modPaused = Boolean(controlState?.pausedModules?.[slug]);
+								return h("div", { key: mod.name, className: "cc-console-row" },
+									h("div", null,
+										h("b", { style: { fontSize: "12.5px", marginRight: "6px" } }, mod.name),
+										mod.desc ? h("small", { style: { opacity: 0.65, marginRight: "8px" } }, mod.desc) : null,
+										h("span", { className: "cc-badge", "data-tone": globalPaused || modPaused ? "warn" : "ok" },
+											globalPaused ? "随全局暂停" : modPaused ? "已暂停" : "运行中")),
+									h("button", {
+										type: "button",
+										className: modPaused ? "cc-wb-btn cc-wb-btn-primary" : "cc-wb-btn",
+										disabled: busy || globalPaused,
+										onClick: () => togglePause("module", slug, !modPaused)
+									}, modPaused ? "恢复模块" : "暂停模块"));
+							}))),
+					h("div", { className: "cc-console-card" },
+						h("b", { style: { fontSize: "12.5px" } }, "子智能体运行时护栏"),
+						h("div", { className: "cc-console-row" },
+							h("label", { style: { fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px" } },
+								"连续无进展熔断次数：",
+								h("input", {
+									type: "number",
+									min: 1,
+									max: 10,
+									className: "cc-wb-input",
+									style: { width: "70px", flex: "0 0 auto" },
+									value: guardForm.maxStallContinuations,
+									onChange: (e) => setGuardForm((c) => ({ ...c, maxStallContinuations: Number(e.target.value) || 2 }))
+								})),
+							h("label", { style: { fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px" } },
+								"同一错误熔断次数：",
+								h("input", {
+									type: "number",
+									min: 2,
+									max: 10,
+									className: "cc-wb-input",
+									style: { width: "70px", flex: "0 0 auto" },
+									value: guardForm.maxIdenticalErrors,
+									onChange: (e) => setGuardForm((c) => ({ ...c, maxIdenticalErrors: Number(e.target.value) || 3 }))
+								}))),
+						h("div", { className: "cc-check-row" },
+							h("label", null,
+								h("input", { type: "checkbox", checked: guardForm.parentDecidesNonRedline, onChange: (e) => setGuardForm((c) => ({ ...c, parentDecidesNonRedline: e.target.checked })) }),
+								"分级拍板（非红线由父会话代答）"),
+							h("label", null,
+								h("input", { type: "checkbox", checked: guardForm.untrustedInputDemotion, onChange: (e) => setGuardForm((c) => ({ ...c, untrustedInputDemotion: e.target.checked })) }),
+								"外部不可信源自动降权"),
+							h("label", null,
+								h("input", { type: "checkbox", checked: guardForm.coalesceWakes, onChange: (e) => setGuardForm((c) => ({ ...c, coalesceWakes: e.target.checked })) }),
+								"合并收割唤醒（减少碎片回报）")),
+						h("div", { className: "cc-console-row" },
+							h("small", { style: { opacity: 0.68 } }, "策略同步写入 ~/work/.pod-runtime-policy.json"),
+							h("button", { type: "button", className: "cc-wb-btn cc-wb-btn-primary", disabled: busy, onClick: saveGuardrails }, busy ? "保存中…" : "保存护栏策略"))));
+			} else if (tab === "secrets") {
+				const handleSaveSecret = async (payload) => {
+					setBusy(true);
+					const res = await apiJson(POD_SECRETS_SET_ROUTE, { method: "POST", body: JSON.stringify(payload) });
+					setBusy(false);
+					if (!res.ok) {
+						setMsg({ tone: "error", text: res.data?.error || "加密保存失败" });
+						return false;
+					}
+					setMsg({ tone: "ok", text: `密文 ${res.data.secret.id}（v${res.data.secret.version}）已 AES-256-GCM 加密入库，不会进入模型对话上下文` });
+					await loadVault();
+					return true;
+				};
+				const handleRevoke = async (id) => {
+					if (confirmRevokeId !== id) {
+						setConfirmRevokeId(id);
+						return;
+					}
+					setBusy(true);
+					const res = await apiJson(POD_SECRETS_REVOKE_ROUTE, { method: "POST", body: JSON.stringify({ id }) });
+					setBusy(false);
+					setConfirmRevokeId(null);
+					if (!res.ok) {
+						setMsg({ tone: "error", text: res.data?.error || "撤销失败" });
+						return;
+					}
+					setMsg({ tone: "warn", text: `已立即擦除密文 ${id} 并递增版本号，旧引用即时失效` });
+					loadVault();
+				};
+				const handleDismissReq = async (id) => {
+					setBusy(true);
+					await apiJson(POD_SECRETS_DISMISS_ROUTE, { method: "POST", body: JSON.stringify({ id }) });
+					setBusy(false);
+					loadVault();
+				};
+				panel = h("div", { className: "cc-console-body" },
+					vault.requests.length > 0
+						? h("div", { className: "cc-console-grid" },
+							h("b", { style: { fontSize: "12.5px" } }, `待填写密文申请单（${vault.requests.length}）`),
+							vault.requests.map((req) => h("div", { key: req.id, className: "cc-console-card" },
+								h("div", { className: "cc-console-row" },
+									h("b", { style: { fontSize: "13px" } }, `${req.label} (${req.id})`),
+									h("span", { className: "cc-badge", "data-tone": "warn" }, `来自 ${req.requestedBy}`)),
+								req.reason ? h("small", { style: { opacity: 0.78 } }, req.reason) : null,
+								h("small", { style: { opacity: 0.65 } },
+									`${req.envVar ? `环境变量：${req.envVar} · ` : ""}允许域名：${req.allowedHosts.length > 0 ? req.allowedHosts.join(", ") : "未限定（仅 CLI 注入）"}`),
+								h("div", { className: "cc-console-row" },
+									h("input", {
+										type: "password",
+										className: "cc-wb-input",
+										value: reqValues[req.id] ?? "",
+										placeholder: "在此输入密文（仅加密存宿主机，不进聊天上下文）",
+										onChange: (e) => setReqValues((cur) => ({ ...cur, [req.id]: e.target.value }))
+									}),
+									h("button", { type: "button", className: "cc-wb-btn", disabled: busy, onClick: () => handleDismissReq(req.id) }, "忽略"),
+									h("button", {
+										type: "button",
+										className: "cc-wb-btn cc-wb-btn-primary",
+										disabled: busy || !(reqValues[req.id] ?? "").trim(),
+										onClick: async () => {
+											const ok = await handleSaveSecret({
+												id: req.id,
+												label: req.label,
+												envVar: req.envVar,
+												allowedHosts: req.allowedHosts,
+												value: reqValues[req.id]
+											});
+											if (ok) setReqValues((cur) => ({ ...cur, [req.id]: "" }));
+										}
+									}, "加密入库")))))
+						: null,
+					h("div", { className: "cc-console-card" },
+						h("b", { style: { fontSize: "13px" } }, "新增 / 轮换密文（AES-256-GCM 宿主隔离）"),
+						h("small", { style: { opacity: 0.72 } }, "密文独立加密存于 ~/.dsh/pod-secrets.vault.json（0600），通过宿主代理（secret_http / lib/secret-exec.js）注入，模型永远看不到明文。"),
+						h("div", { className: "cc-console-row" },
+							h("input", {
+								type: "text",
+								className: "cc-wb-input",
+								value: secretForm.id,
+								placeholder: "密文 ID（如 openai-api-key）",
+								onChange: (e) => setSecretForm((c) => ({ ...c, id: e.target.value }))
+							}),
+							h("input", {
+								type: "text",
+								className: "cc-wb-input",
+								value: secretForm.label,
+								placeholder: "显示名称（可选）",
+								onChange: (e) => setSecretForm((c) => ({ ...c, label: e.target.value }))
+							})),
+						h("div", { className: "cc-console-row" },
+							h("input", {
+								type: "text",
+								className: "cc-wb-input",
+								value: secretForm.envVar,
+								placeholder: "环境变量名（可选，如 OPENAI_API_KEY）",
+								onChange: (e) => setSecretForm((c) => ({ ...c, envVar: e.target.value }))
+							}),
+							h("input", {
+								type: "text",
+								className: "cc-wb-input",
+								value: secretForm.allowedHosts,
+								placeholder: "允许域名白名单（逗号分隔，如 api.openai.com）",
+								onChange: (e) => setSecretForm((c) => ({ ...c, allowedHosts: e.target.value }))
+							})),
+						h("div", { className: "cc-console-row" },
+							h("input", {
+								type: "password",
+								className: "cc-wb-input",
+								value: secretForm.value,
+								placeholder: "输入密文值（保存后界面立即清空且永不回显）",
+								onChange: (e) => setSecretForm((c) => ({ ...c, value: e.target.value }))
+							}),
+							h("button", {
+								type: "button",
+								className: "cc-wb-btn cc-wb-btn-primary",
+								disabled: busy || !secretForm.id.trim() || !secretForm.value,
+								onClick: async () => {
+									const ok = await handleSaveSecret(secretForm);
+									if (ok) setSecretForm({ id: "", label: "", envVar: "", allowedHosts: "", value: "" });
+								}
+							}, busy ? "入库中…" : "加密保存"))),
+					h("div", { className: "cc-console-grid" },
+						h("b", { style: { fontSize: "12.5px", opacity: 0.8 } }, `已托管密文（${vault.secrets.length}）`),
+						vault.secrets.length === 0
+							? h("p", { className: "cc-reader-note" }, "暂无已存密文。")
+							: vault.secrets.map((s) => h("div", { key: s.id, className: "cc-console-card" },
+								h("div", { className: "cc-console-row" },
+									h("div", null,
+										h("b", { style: { fontSize: "13px", marginRight: "8px" } }, `${s.label} (${s.id})`),
+										h("span", { className: "cc-badge", "data-tone": s.revoked ? "error" : "ok" }, s.revoked ? `已撤销 · v${s.version}` : `生效中 · v${s.version}`)),
+									h("div", { className: "cc-console-row" },
+										h("button", {
+											type: "button",
+											className: "cc-wb-btn",
+											onClick: () => setSecretForm({ id: s.id, label: s.label, envVar: s.envVar, allowedHosts: (s.allowedHosts ?? []).join(", "), value: "" })
+										}, "轮换"),
+										!s.revoked
+											? h("button", {
+												type: "button",
+												className: confirmRevokeId === s.id ? "cc-wb-btn cc-wb-btn-danger" : "cc-wb-btn",
+												disabled: busy,
+												onClick: () => handleRevoke(s.id)
+											}, confirmRevokeId === s.id ? "再次点击确认撤销" : "撤销")
+											: null)),
+								h("small", { style: { opacity: 0.7 } },
+									`${s.envVar ? `ENV: ${s.envVar} · ` : ""}Hosts: ${s.allowedHosts.length > 0 ? s.allowedHosts.join(", ") : "无 HTTP 白名单"}${s.lastUsedAt ? ` · 最近使用 ${s.lastUsedAt.slice(0, 16).replace("T", " ")}` : ""}`)))));
 			}
 
 			return ReactDOM.createPortal(h("div", { className: "cc-reader-mask cc-mask-top", onPointerDown: (event) => {
@@ -3593,7 +4001,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				h("section", { className: "cc-reader cc-console", role: "dialog", "aria-modal": true, "aria-label": "Pod 控制台" },
 					h("header", null,
 						h("b", null, "Pod 控制台"),
-						h("small", null, "记忆演化 · Sentinel 零模型巡检 · 无状态预设包 · 外部 IM 桥接"),
+						h("small", null, "记忆演化 · 巡检 · 调度急停 · 密文保险箱 · 预设包 · IM 桥接"),
 						h("div", { className: "cc-wb-tabs", role: "tablist", "aria-label": "控制台页签", style: { gridRow: "1 / 3", gridColumn: 2 } },
 							CONSOLE_TABS.map((t) => h("button", {
 								key: t.id,
@@ -3607,11 +4015,13 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					panel)), document.body);
 		}
 
-		function SideFoot({ wide, theme, subscribeTheme, openSettings, files, useSessions }) {
+		function SideFoot({ wide, theme, subscribeTheme, openSettings, openSession, onInterruptWorkers, files, useSessions, useSessionStatus }) {
 			const scheme = useSyncExternalStore(subscribeTheme, () => theme.getTheme().active.colorScheme);
 			const skin = useSyncExternalStore(skinStore.subscribe, skinStore.get);
 			const profileName = useSyncExternalStore(profileStore.subscribe, profileStore.get);
-			const routerId = typeof useSessions === "function" ? useSessions((s) => pickRouterId(s.byId)) : null;
+			const byId = typeof useSessions === "function" ? useSessions((s) => s.byId) : null;
+			const sessionStatusMap = typeof useSessionStatus === "function" ? useSessionStatus((s) => s) : null;
+			const routerId = byId ? pickRouterId(byId) : null;
 			const themeBtnRef = useRef(null);
 			const [menuAnchor, setMenuAnchor] = useState(null);
 			const [menuView, setMenuView] = useState("main");
@@ -3620,8 +4030,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const [doc, setDoc] = useState(null);
 			const [finder, setFinder] = useState(null); // { open, scope, query }；关掉阅读页后回到同一次搜索
 			const [corpus, setCorpus] = useState({ status: "loading", docs: [] });
-			const [consoleOpen, setConsoleOpen] = useState(false);
+			const [consoleState, setConsoleState] = useState({ open: false, tab: "memory" });
 			const finderOpen = finder?.open === true;
+			useEffect(() => podLiveStore.registerConsoleOpener((nextTab) => setConsoleState({ open: true, tab: nextTab || "memory" })), []);
 			const probe = (onGate) => {
 				let open = true;
 				const controller = new AbortController();
@@ -3738,7 +4149,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				},
 				console: () => {
 					setMenuAnchor(null);
-					setConsoleOpen(true);
+					setConsoleState({ open: true, tab: "memory" });
 				},
 				back: () => setMenuView("main"),
 				settings: () => openSettings?.(),
@@ -3786,9 +4197,15 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					}
 				}),
 				h(PodConsole, {
-					open: consoleOpen,
-					onClose: () => setConsoleOpen(false),
-					onOpenMemory: openDoc
+					open: consoleState.open,
+					initialTab: consoleState.tab,
+					onClose: () => setConsoleState((cur) => ({ ...cur, open: false })),
+					onOpenMemory: openDoc,
+					onOpenSession: openSession,
+					byId,
+					sessionStatusMap,
+					routerId,
+					onInterruptWorkers
 				}),
 				h(ReadOnlyReader, {
 					doc,
@@ -5350,6 +5767,30 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				search
 			});
 			const subscribeTheme = (listener) => ctx.on("theme/change", listener);
+			const interruptWorkers = async (byId, scope, modSlug) => {
+				if (!byId || typeof ctx.remote?.subagents?.interruptByParent !== "function") return 0;
+				const targets = [];
+				for (const s of Object.values(byId)) {
+					if (!s || s.running !== true || !s.parentId) continue;
+					if (scope === "global") {
+						targets.push({ id: s.id, parentId: s.parentId });
+					} else if (scope === "module" && modSlug) {
+						const parent = byId[s.parentId];
+						const pSlug = moduleSlugOf(parent?.cwd, MAIN_DIR) ?? (parent?.title ?? "").trim().toLowerCase();
+						if (pSlug === modSlug.toLowerCase()) targets.push({ id: s.id, parentId: s.parentId });
+					}
+				}
+				let stopped = 0;
+				for (const t of targets) {
+					try {
+						const res = await ctx.remote.subagents.interruptByParent(t.id, t.parentId, "continuable");
+						if (res?.ok === true) stopped += 1;
+					} catch {
+						// ignore individual interrupt error
+					}
+				}
+				return stopped;
+			};
 			ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register({
 				name: "sidebar.footer.action",
 				id: "pod-side-foot",
@@ -5357,6 +5798,11 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					theme: ctx.theme,
 					subscribeTheme,
 					files: ctx.remote.workspaceFiles,
+					openSession: (id) => {
+						ctx.layout.selectPanel(null);
+						ctx.uiWorkspace.openSession(id);
+					},
+					onInterruptWorkers: interruptWorkers,
 					openSettings: () => proxyMenuItem(document.querySelector('[data-slot="settings.launcher"] button[aria-haspopup="menu"]'), TEXT.settings)
 				})
 			}, SideFoot));

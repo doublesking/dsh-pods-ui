@@ -1,7 +1,7 @@
 {
   "name": "dsh-pod-ui",
-  "version": "3.2.0",
-  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): main Pod session, sidebar modules, Xingling live task companion, Git memory evolution & redaction, Sentinel health scanner, stateless preset packs, and external IM bridge",
+  "version": "3.3.0",
+  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): Xingling companion, Git memory evolution, Sentinel health scanner, Pause & Subagent Guardrails, AES-256-GCM Secret Vault, stateless preset packs, and external IM bridge",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
@@ -23,6 +23,9 @@
     "lib/sentinel-cli.js",
     "lib/preset-pack.js",
     "lib/im-bridge.js",
+    "lib/control-state.js",
+    "lib/secret-vault.js",
+    "lib/secret-exec.js",
     "lib/client.js",
     "templates",
     "cordis.patch.yml",
@@ -39,7 +42,7 @@
   },
   "scripts": {
     "build": "node tools/build.mjs",
-    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js && node --check lib/bootstrap.js && node --check lib/redact.js && node --check lib/memory-store.js && node --check lib/sentinel.js && node --check lib/sentinel-cli.js && node --check lib/preset-pack.js && node --check lib/im-bridge.js",
+    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js && node --check lib/bootstrap.js && node --check lib/redact.js && node --check lib/memory-store.js && node --check lib/sentinel.js && node --check lib/sentinel-cli.js && node --check lib/preset-pack.js && node --check lib/im-bridge.js && node --check lib/control-state.js && node --check lib/secret-vault.js && node --check lib/secret-exec.js",
     "test": "node --test tests/*.test.mjs",
     "prepack": "node tools/build.mjs"
   },

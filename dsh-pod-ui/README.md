@@ -2,16 +2,16 @@
 
 Single-entry Glow frosted-glass workbench UI for [DeepSeek Harness (dsh)](https://github.com/deepseek-ai): main Pod session + five built-in sidebar modules, Xingling live task companion, automatic file-based memory & reply-style bootstrap, and guided first-run onboarding.
 
-## 3.2.0: Memory Evolution Workbench, Zero-LLM Sentinel, Stateless Presets & External IM Bridge
+## 3.3.0: Pause & Subagent Guardrails, Waiting-for-You Inbox & AES-256-GCM Secret Vault
 
 ![Xingling live companion in light Glow theme](./assets/screenshots/xingling-main-light.png)
 
 ![Dark Glow theme](./assets/screenshots/xingling-main-dark.png)
 
-- **Memory Evolution Workbench & Secret Redaction**: `memory/*.md` upgrades into a live editor with a `INDEX.md` load-budget gauge (200 lines / 24 KB, 80% warning & one-click archive to `memory/archive.md`), `0600` atomic writes, automatic secret redaction before disk write, optimistic concurrency conflict guard, and Git commit history / colorized diff / one-click rollback (`memory/.git`).
-- **Zero-LLM Read-Only Health Scanner (`Sentinel`)**: scans memory secret leaks (never echoing raw values), budget overflow, clustered errors in recent daily ledgers, stalled `pod-ops` requests, and `pod-verify` reports — available in the **Pod Console** and as a standalone CLI (`node lib/sentinel-cli.js`).
-- **Stateless Portable Preset Packs**: export/import single-file Markdown (`dsh-pod-preset/v1`) rule bundles with automatic secret & path sanitization (zero personal memory or credentials; all imported routines forced `paused: true`), plus 3 bundled starter packs (`personal-assistant`, `tech-radar`, `ops-guardian`).
-- **External IM Bridge**: connect Feishu/Lark (with HMAC-SHA256 signing), WeCom, DingTalk, Slack, Discord, or custom HTTPS webhooks (`0600` isolated config, public HTTPS SSRF guard, outbound secret redaction) and push Sentinel digests in one click.
+- **Global / Per-Module Pause & Subagent Guardrails**: pause any module or the entire Pod in one click (immediately interrupting active subagents via `interruptByParent`, preserving memory & sessions), plus configurable stall/loop circuit breakers, parent-decides-non-redline delegation, untrusted-input demotion, and coalesced wakes (synced to `.pod-runtime-policy.json`).
+- **Cross-Module "Waiting for You" Aggregation**: live sidebar inbox surfacing every blocked session approval (`pendingInteraction`), Muse approval task, and pending Secret Vault request in one place with 1-click navigation.
+- **Host Secret Vault & Proxy Injection (`secret_http` + `lib/secret-exec.js`)**: store API keys & tokens encrypted at rest (`AES-256-GCM`, `0600` outside `workDir`) via dedicated masked input cards so secrets never enter chat or LLM context; supports version rotation, immediate revocation, public HTTPS + `allowedHosts` pinning, and automatic response/stdout scrubbing.
+- **Memory Evolution Workbench, Zero-LLM Sentinel, Stateless Presets & External IM Bridge**: `INDEX.md` budget gauge + archive, `0600` secret-redacting editor, `memory/.git` diff & rollback, zero-LLM health scanner, portable single-file Markdown preset packs (all imported routines forced paused), and Feishu/WeCom/DingTalk/Slack/Discord webhook bridge.
 - **Out-of-the-box setup & Xingling companion**: automatic idempotent bootstrap of `~/.dsh/AGENTS.md`, `~/work/memory/*`, and 5 built-in modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`), plus guided onboarding and 6 live Xingling poses.
 
 See [CHANGELOG.md](./CHANGELOG.md) for full release notes.
