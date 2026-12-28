@@ -158,11 +158,14 @@ async function scanOpsAndVerify(workDir, { verifyReportPath, podOpsStateDir, now
 	const reqDir = path.join(workDir, "modules", "ops", "requests");
 	if (existsSync(reqDir)) {
 		const doneDir = podOpsStateDir ? path.join(podOpsStateDir, "done") : null;
+		const resultsDir = podOpsStateDir ? path.join(podOpsStateDir, "results") : null;
 		const entries = await readdir(reqDir, { withFileTypes: true }).catch(() => []);
 		const stalled = [];
 		for (const entry of entries) {
 			if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+			const resultTxt = entry.name.replace(/\.json$/, ".txt");
 			if (doneDir && existsSync(path.join(doneDir, entry.name))) continue;
+			if (resultsDir && existsSync(path.join(resultsDir, resultTxt))) continue;
 			const st = await lstat(path.join(reqDir, entry.name)).catch(() => null);
 			if (st && now.getTime() - st.mtimeMs > STALLED_REQ_MS) {
 				stalled.push(entry.name);

@@ -34,11 +34,16 @@ test("Sentinel scans memory secrets (without echoing plaintext), budget overflow
 		"- 11:00 ERROR: fetch https://api.example.com ETIMEDOUT after 3000ms"
 	].join("\n"), "utf8");
 
-	// Stalled pod-ops request (> 15 min old)
+	// Stalled pod-ops request (> 15 min old) vs completed request with results/<id>.txt
 	const reqPath = path.join(workDir, "modules", "ops", "requests", "req-1.json");
+	const doneReqPath = path.join(workDir, "modules", "ops", "requests", "req-done.json");
 	await writeFile(reqPath, JSON.stringify({ action: "service-status" }), "utf8");
+	await writeFile(doneReqPath, JSON.stringify({ action: "service-status" }), "utf8");
 	const oldTime = new Date(now.getTime() - 30 * 60 * 1000);
 	await utimes(reqPath, oldTime, oldTime);
+	await utimes(doneReqPath, oldTime, oldTime);
+	await mkdir(path.join(root, "pod-ops-state", "results"), { recursive: true });
+	await writeFile(path.join(root, "pod-ops-state", "results", "req-done.txt"), "ok\n", "utf8");
 
 	const verifyPath = path.join(root, "verify-latest.txt");
 	await writeFile(verifyPath, "[PASS] 1 service ok\n[FAIL] 9 pod-history timer inactive\n", "utf8");
@@ -55,7 +60,7 @@ test("Sentinel scans memory secrets (without echoing plaintext), budget overflow
 	assert.ok(report.issues.some((i) => i.id.startsWith("memory.secret.")));
 	assert.ok(report.issues.some((i) => i.id === "memory.index_overflow"));
 	assert.ok(report.issues.some((i) => i.id.startsWith("ledger.error.") && i.count === 3));
-	assert.ok(report.issues.some((i) => i.id === "ops.request_stalled"));
+	assert.ok(report.issues.some((i) => i.id === "ops.request_stalled" && i.count === 1));
 	assert.ok(report.issues.some((i) => i.id === "ops.verify_failed"));
 
 	// 安全底线：报告正文绝不回显原始密钥
