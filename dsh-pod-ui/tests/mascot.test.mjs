@@ -30,6 +30,10 @@ test("bubble prioritizes current progress and waiting states, then returns to se
 	assert.equal(chatPetBubble("idle", "sleep", live), "睡觉 · 待命");
 	assert.equal(chatPetBubble("idle", "sleep", { failed: true }), "遇到问题，等待重试");
 	assert.equal(chatPetBubble("thinking", "sleep"), "工作中");
+	assert.equal(chatPetBubble("idle", "sleep", { waitingCount: 2 }), "2 项待你拍板");
+	assert.equal(chatPetBubble("thinking", "sleep", { work: live.work, waitingCount: 1 }), `${live.work} · 1 项待拍板`);
+	assert.equal(chatPetBubble("thinking", "sleep", { pending: true, waitingCount: 3 }), "等待你确认 · 共 3 项待拍板");
+	assert.equal(chatPetBubble("thinking", "sleep", { globalPaused: true, waitingCount: 2 }), "全局已暂停");
 });
 
 test("an accepted next prompt replaces the previous task before durable chat events arrive", () => {

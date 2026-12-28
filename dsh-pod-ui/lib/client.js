@@ -1425,13 +1425,18 @@ function chatPetWork(chat, running, submission) {
 	return task ? `${stage} · ${task}` : stage;
 }
 
-function chatPetBubble(status, activity, { work = "", progress = "", helpers = "", pending = false, failed = false } = {}) {
-	if (pending) return "等待你确认";
+function chatPetBubble(status, activity, { work = "", progress = "", helpers = "", pending = false, failed = false, waitingCount = 0, globalPaused = false } = {}) {
+	if (globalPaused) return "全局已暂停";
+	const waits = Number.isFinite(waitingCount) && waitingCount > 0 ? Math.floor(waitingCount) : 0;
+	if (pending) return waits > 1 ? `等待你确认 · 共 ${waits} 项待拍板` : "等待你确认";
 	if (status === "thinking" || status === "dispatch") {
-		if (progress && progress !== "运行中") return progress;
-		return work || (helpers ? `等待帮手 · ${helpers}` : chatPetPresentation(status, activity).label);
+		const base = progress && progress !== "运行中"
+			? progress
+			: (work || (helpers ? `等待帮手 · ${helpers}` : chatPetPresentation(status, activity).label));
+		return waits > 0 ? `${base} · ${waits} 项待拍板` : base;
 	}
-	if (status !== "done" && failed) return "遇到问题，等待重试";
+	if (status !== "done" && failed) return waits > 0 ? `遇到问题 · ${waits} 项待拍板` : "遇到问题，等待重试";
+	if (waits > 0) return `${waits} 项待你拍板`;
 	return chatPetPresentation(status, activity).label;
 }
 
@@ -3143,18 +3148,6 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[ari
 .cc-form-field label { font-weight: 500; opacity: .82; }
 .cc-check-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; align-items: center; }
 .cc-check-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
-.cc-side-alert { margin: 4px 8px 6px; padding: 7px 10px; border-radius: 10px; font-size: 11.5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(224, 70, 70, .12); border: .5px solid rgba(224, 70, 70, .35); color: #b91c1c; }
-[data-ds-dark-theme] .cc-side-alert { color: #fca5a5; background: rgba(224, 70, 70, .18); }
-.cc-wait-box { margin: 4px 8px 6px; border-radius: 11px; border: .5px solid rgba(229, 154, 0, .38); background: rgba(229, 154, 0, .1); overflow: hidden; }
-[data-ds-dark-theme] .cc-wait-box { background: rgba(229, 154, 0, .14); border-color: rgba(253, 224, 71, .3); }
-.cc-wait-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 10px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
-.cc-wait-list { display: grid; gap: 2px; padding: 0 6px 6px; }
-.cc-wait-item { display: grid; gap: 1px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .55); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.cc-wait-item:hover { background: rgba(255, 255, 255, .85); }
-[data-ds-dark-theme] .cc-wait-item { background: rgba(20, 24, 38, .48); }
-[data-ds-dark-theme] .cc-wait-item:hover { background: rgba(20, 24, 38, .75); }
-.cc-wait-item b { font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc-wait-item small { font-size: 10.5px; opacity: .72; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-mod-paused { margin-left: 5px; padding: 1px 5px; border-radius: 5px; font-size: 10px; font-style: normal; font-weight: 600; background: rgba(224, 70, 70, .14); color: #b91c1c; vertical-align: 1px; }
 [data-ds-dark-theme] .cc-mod-paused { color: #fca5a5; background: rgba(224, 70, 70, .2); }
 .cc-wb-tabs { flex-wrap: wrap; }
@@ -3198,8 +3191,14 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[ari
 .cc-chat-pet-label::before, .cc-chat-pet-label > span:last-child { flex-shrink: 0; }
 .cc-chat-pet-label::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #8b93ab; }
 .cc-chat-pet[data-busy] .cc-chat-pet-label::before { background: var(--cc-ok, #14a388); }
+.cc-chat-pet[data-alert="waiting"] .cc-chat-pet-label { border-color: rgba(229, 154, 0, .52); }
+.cc-chat-pet[data-alert="waiting"] .cc-chat-pet-label::before { background: #e59a00; }
+.cc-chat-pet[data-alert="paused"] .cc-chat-pet-label { border-color: rgba(224, 70, 70, .52); }
+.cc-chat-pet[data-alert="paused"] .cc-chat-pet-label::before { background: #e04646; }
 .cc-chat-pet-label:focus-visible { outline: 2px solid var(--cc-accent, #4d6bfe); outline-offset: 3px; }
 [data-ds-dark-theme] .cc-chat-pet-label { background: linear-gradient(135deg, rgba(77,107,254,.22), rgba(20,163,168,.16)), rgba(20,19,25,.78); border-color: rgba(129,148,255,.42); box-shadow: 0 10px 24px -10px rgba(77,107,254,.55), 0 1px 0 rgba(244,242,248,.12) inset; }
+[data-ds-dark-theme] .cc-chat-pet[data-alert="waiting"] .cc-chat-pet-label { border-color: rgba(253, 224, 71, .52); }
+[data-ds-dark-theme] .cc-chat-pet[data-alert="paused"] .cc-chat-pet-label { border-color: rgba(252, 165, 165, .52); }
 @keyframes cc-pet-breathe { 50% { transform: translateY(-2px) rotate(1deg); } }
 @media (max-width: 560px), (max-height: 560px) {
 	[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { height: 124px !important; padding: 8px !important; }
@@ -4136,7 +4135,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			return h("span", { className: "cc-brand-name cc-brand-hit", onClick: onBrandClick }, h("span", { className: "cc-brand-pre" }, "DSH"), "Pods");
 		}
 
-		function HeroMark({ useSessions, startMain }) {
+		function HeroMark({ useSessions, useSessionStatus, startMain, openSession }) {
 			usePendingTick();
 			const anchorRef = useRef(null);
 			const rect = useCardRect(anchorRef, false);
@@ -4148,7 +4147,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				: guideVisible(MAIN_TITLE) && (pendingBind?.kind === "main" || routerId === null)
 					? MAIN_TITLE
 					: null;
-			if (guideName === null) return h(ConversationPet, { useSessions });
+			if (guideName === null) return h(ConversationPet, { useSessions, useSessionStatus, openSession });
 			const effectiveRect = rect ?? (() => {
 				const sidebarW = window.innerWidth >= 768 ? 280 : 0;
 				const paneW = Math.max(260, window.innerWidth - sidebarW);
@@ -4407,17 +4406,15 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				}));
 		}
 
-		function ModuleList({ useSessions, useSessionStatus, workspacesList, openSession, startSession, search, wide }) {
+		function ModuleList({ useSessions, workspacesList, openSession, startSession, search, wide }) {
 			usePodConfig();
 			// getSnapshot / subscribe 是方法（内部用 this），必须带着 workspacesList 调用
 			const subscribe = useCallback((listener) => workspacesList.subscribe(listener), [workspacesList]);
 			const snapshot = useSyncExternalStore(subscribe, () => workspacesList.getSnapshot());
 			const byId = useSessions((s) => s.byId);
-			const sessionStatusMap = typeof useSessionStatus === "function" ? useSessionStatus((s) => s) : null;
 			const live = useSyncExternalStore(podLiveStore.subscribe, podLiveStore.get);
 			const [routerState, routerPulse] = useRouterStatus(useSessions, true);
 			const [query, setQuery] = useState("");
-			const [waitExpanded, setWaitExpanded] = useState(true);
 			const seen = useSeen(byId, mainViewSessionId(byId));
 			const geminiTasks = useGeminiTasks(null);
 			const museTasks = useMuseTasks(null);
@@ -4453,19 +4450,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			// 派出去的 Gemini / Muse 还在跑也算
 			const museCountFor = (summary) => summary == null ? 0 : museBusyCount(museVisible(summary.id, byId), museTasks);
 			const running = (summary) => summary != null && (summary.running === true || busyParents.has(summary.id) || geminiBusyCount(geminiOwnerOf(summary.id, byId), geminiTasks) > 0 || museCountFor(summary) > 0);
-			const waitingItems = collectWaitingItems({
-				byId,
-				sessionStatusMap,
-				museTasks,
-				secretRequests: live.secretRequests,
-				routerId
-			});
 			const globalPaused = live.control?.globalPaused === true;
-			const resumeGlobal = () => {
-				apiJson(POD_CONTROL_PAUSE_ROUTE, { method: "POST", body: JSON.stringify({ scope: "global", paused: false }) }).then((res) => {
-					if (res.ok && res.data?.state) podLiveStore.setControl(res.data.state);
-				});
-			};
 			const row = ({ key, seed, isRouter, name, desc, summary, sub, paused, onClick }) => h("button", {
 				key, type: "button", className: "cc-mod", "aria-current": summary != null && summary.id === currentId ? "true" : undefined, onClick,
 				"aria-label": isUnread(summary, seen, currentId) ? `${name}（有新消息）` : undefined
@@ -4479,31 +4464,6 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const modules = moduleEntries(byId, routerId);
 			return h("nav", { className: "cc-mods", "aria-label": "主会话与模块" },
 				searchBox,
-				globalPaused
-					? h("div", { className: "cc-side-alert", role: "status" },
-						h("span", null, "全局急停中 · 停止新派发"),
-						h("button", { type: "button", className: "cc-wb-btn", onClick: resumeGlobal }, "恢复"))
-					: null,
-				waitingItems.length > 0
-					? h("div", { className: "cc-wait-box", role: "region", "aria-label": "待你拍板" },
-						h("button", { type: "button", className: "cc-wait-head", onClick: () => setWaitExpanded((v) => !v) },
-							h("span", null, `待你拍板（${waitingItems.length}）`),
-							h("span", { style: { opacity: 0.65, fontSize: "11px" } }, waitExpanded ? "收起" : "展开")),
-						waitExpanded
-							? h("div", { className: "cc-wait-list" },
-								waitingItems.slice(0, 5).map((item) => h("button", {
-									key: item.id,
-									type: "button",
-									className: "cc-wait-item",
-									onClick: () => {
-										if (item.kind === "secret") podLiveStore.openConsole("secrets");
-										else if (item.sessionId) { endPending(); openSession(item.sessionId); }
-									}
-								},
-									h("b", null, item.title),
-									h("small", null, item.sub))))
-							: null)
-					: null,
 				// 主会话行一开始就画出来（会话列表约 1 秒后才到，等它会让这一行晚一拍蹦出来）；数据到了再补时间，之前点击不做事
 				row({ key: "pod-main", seed: "pod-main", isRouter: true, name: "Pod", desc: "主会话", summary: router ?? null, paused: globalPaused, sub: "主会话 · 什么都可以交给我", onClick: () => {
 					if (!router) return;
@@ -5978,16 +5938,71 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					saved !== "" ? h("button", { type: "button", className: "cc-profile-reset", onClick: () => profileStore.set("") }, "恢复默认") : null));
 		}
 
-		function ConversationPet({ useSessions, sessionId, work, progress, helpers, pending, failed }) {
+		function ConversationPet({ useSessions, useSessionStatus, openSession, sessionId, work, progress, helpers, pending, failed }) {
 			const anchorRef = useRef(null);
 			const petRef = useRef(null);
 			const [position, setPosition] = useState(null);
 			const [activity, setActivity] = useState(() => readMascotActivity(guideStorage()));
 			const [menuAnchor, setMenuAnchor] = useState(null);
 			const closeMenu = useCallback(() => setMenuAnchor(null), []);
+			const byId = typeof useSessions === "function" ? useSessions((s) => s.byId) : null;
+			const sessionStatusMap = typeof useSessionStatus === "function" ? useSessionStatus((s) => s) : null;
+			const museTasks = useMuseTasks(null);
+			const live = useSyncExternalStore(podLiveStore.subscribe, podLiveStore.get);
+			const routerId = byId ? pickRouterId(byId) : null;
+			const waitingItems = collectWaitingItems({
+				byId: byId ?? {},
+				sessionStatusMap,
+				museTasks,
+				secretRequests: live.secretRequests,
+				routerId
+			});
+			const globalPaused = live.control?.globalPaused === true;
 			const [state] = useRouterStatus(useSessions, true, "current");
 			const presentation = chatPetPresentation(state, activity);
-			const label = chatPetBubble(state, activity, { work, progress, helpers, pending, failed });
+			const label = chatPetBubble(state, activity, {
+				work, progress, helpers, pending, failed,
+				waitingCount: waitingItems.length,
+				globalPaused
+			});
+			const alertTone = globalPaused ? "paused" : waitingItems.length > 0 ? "waiting" : undefined;
+			const menuItems = [];
+			if (globalPaused) {
+				menuItems.push({
+					label: "恢复全局运行",
+					hint: "解除急停",
+					onSelect: () => {
+						apiJson(POD_CONTROL_PAUSE_ROUTE, { method: "POST", body: JSON.stringify({ scope: "global", paused: false }) }).then((res) => {
+							if (res.ok && res.data?.state) podLiveStore.setControl(res.data.state);
+						});
+					}
+				});
+			}
+			for (const item of waitingItems.slice(0, 6)) {
+				menuItems.push({
+					label: item.title,
+					hint: item.kind === "secret" ? "填写密文" : "去处理",
+					onSelect: () => {
+						if (item.kind === "secret") podLiveStore.openConsole("secrets");
+						else if (item.sessionId && typeof openSession === "function") {
+							endPending();
+							openSession(item.sessionId);
+						}
+					}
+				});
+			}
+			if (menuItems.length > 0) menuItems.push("sep");
+			for (const [key, actLabel] of Object.entries(MASCOT_ACTIVITIES)) {
+				menuItems.push({
+					label: actLabel,
+					checked: key === activity,
+					hint: "空闲形态",
+					onSelect: () => {
+						setActivity(key);
+						saveMascotActivity(guideStorage(), key);
+					}
+				});
+			}
 			useLayoutEffect(() => {
 				const anchor = anchorRef.current;
 				const header = anchor?.closest('[data-slot="conversation.session.header"]')?.parentElement;
@@ -6039,29 +6054,23 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				position && ReactDOM.createPortal(h("div", {
 					ref: petRef, className: "cc-chat-pet", style: position, "data-activity": presentation.activity,
 					"data-session": sessionId !== undefined || undefined,
-					"data-busy": presentation.busy || undefined
+					"data-busy": presentation.busy || undefined,
+					"data-alert": alertTone
 				},
 				h("div", { className: "cc-chat-pet-art", "aria-hidden": true },
 					presentation.activity === "auto" ? h(Mascot, { state: "idle", height: 116 })
 						: h("img", { src: ASSETS[`xingling-activity-${presentation.activity}`], alt: "", draggable: false })),
 				h("button", {
-					type: "button", className: "cc-chat-pet-label", title: label, "aria-label": `星铃：${label}，切换空闲形态`,
+					type: "button", className: "cc-chat-pet-label", title: label,
+					"aria-label": waitingItems.length > 0 ? `星铃：${label}，查看待拍板事项或切换空闲形态` : `星铃：${label}，切换空闲形态`,
 					"aria-haspopup": "menu", "aria-expanded": menuAnchor !== null,
 					onClick: (event) => setMenuAnchor(menuAnchor ? null : event.currentTarget)
 				}, h("span", { "aria-live": "polite" }, `星铃 · ${label}`), h("span", { "aria-hidden": true }, "⌄")),
-				h(PopMenu, {
-					anchor: menuAnchor, onClose: closeMenu, fitViewport: true,
-					items: Object.entries(MASCOT_ACTIVITIES).map(([key, label]) => ({
-						label, checked: key === activity, hint: "空闲形态", onSelect: () => {
-							setActivity(key);
-							saveMascotActivity(guideStorage(), key);
-						}
-					}))
-				})), document.body));
+				h(PopMenu, { anchor: menuAnchor, onClose: closeMenu, fitViewport: true, items: menuItems })), document.body));
 		}
 
 		/** 会话头部：主区域会话统一只显示顶部星铃（侧栏已标明当前会话/模块），仅右栏 Worker 子会话保留头像与标题。 */
-		function SessionHead({ sessionId, useSessions, useChat, useSessionStatus, useSession }) {
+		function SessionHead({ sessionId, useSessions, useChat, useSessionStatus, useSession, openSession }) {
 			usePodConfig();
 			const summary = useSessions((s) => s.byId?.[sessionId]);
 			const workers = useSessions((s) => {
@@ -6086,7 +6095,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const status = oneLineStatus(summary, running, helperText(workers, gemini, muse), "Worker 会话");
 			return h("span", { className: "cc-head" },
 				!isSubagent && h(ConversationPet, {
-					key: sessionId, sessionId, useSessions, work, pending, failed,
+					key: sessionId, sessionId, useSessions, useSessionStatus, openSession, work, pending, failed,
 					progress: running ? oneLineStatus(summary, true, "", "") : "",
 					helpers: helperText(workers, gemini, muse)
 				}),
@@ -7533,10 +7542,15 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			ctx.slots.inject("settings.section", () => ctx.slots.register({ name: "settings.section", id: "pod-profile", order: 890, label: () => "个人资料" }, ProfileSection));
 			// 单一插槽里 priority 最低者渲染：原生工作区树是 0，这里用 -10 把它遮住
 			ctx.slots.inject("sidebar.workspaces", () => ctx.slots.register({ name: "sidebar.workspaces", priority: -10, inject: moduleActions }, ModuleList));
+			const openSessionClean = (id) => {
+				ctx.layout.selectPanel(null);
+				ctx.uiWorkspace.openSession(id);
+			};
 			ctx.slots.inject("conversation.session.header.actions", () => ctx.slots.register({
 				name: "conversation.session.header.actions",
 				id: "pod-session-head",
-				order: -1000
+				order: -1000,
+				inject: () => ({ openSession: openSessionClean })
 			}, SessionHead));
 			ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({
 				name: "conversation.session.header.utilities",
@@ -7563,6 +7577,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				name: "conversation.hero.brand.mark",
 				priority: 10,
 				inject: () => ({
+					openSession: openSessionClean,
 					startMain: (byId) => {
 						beginPending({ kind: "main", name: MAIN_TITLE, previousMain: pickRouterId(byId), dir: MAIN_DIR }, byId);
 						return startSession(MAIN_DIR);

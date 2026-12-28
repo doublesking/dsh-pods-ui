@@ -55,13 +55,18 @@ export function chatPetWork(chat, running, submission) {
 	return task ? `${stage} · ${task}` : stage;
 }
 
-export function chatPetBubble(status, activity, { work = "", progress = "", helpers = "", pending = false, failed = false } = {}) {
-	if (pending) return "等待你确认";
+export function chatPetBubble(status, activity, { work = "", progress = "", helpers = "", pending = false, failed = false, waitingCount = 0, globalPaused = false } = {}) {
+	if (globalPaused) return "全局已暂停";
+	const waits = Number.isFinite(waitingCount) && waitingCount > 0 ? Math.floor(waitingCount) : 0;
+	if (pending) return waits > 1 ? `等待你确认 · 共 ${waits} 项待拍板` : "等待你确认";
 	if (status === "thinking" || status === "dispatch") {
-		if (progress && progress !== "运行中") return progress;
-		return work || (helpers ? `等待帮手 · ${helpers}` : chatPetPresentation(status, activity).label);
+		const base = progress && progress !== "运行中"
+			? progress
+			: (work || (helpers ? `等待帮手 · ${helpers}` : chatPetPresentation(status, activity).label));
+		return waits > 0 ? `${base} · ${waits} 项待拍板` : base;
 	}
-	if (status !== "done" && failed) return "遇到问题，等待重试";
+	if (status !== "done" && failed) return waits > 0 ? `遇到问题 · ${waits} 项待拍板` : "遇到问题，等待重试";
+	if (waits > 0) return `${waits} 项待你拍板`;
 	return chatPetPresentation(status, activity).label;
 }
 

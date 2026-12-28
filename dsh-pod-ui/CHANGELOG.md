@@ -3,8 +3,8 @@
 ## 3.3.0
 
 - **调度急停与子智能体运行时护栏**：
-  - 新增全局一键急停与按模块单独暂停/恢复（`lib/control-state.js`、`~/.dsh/pod-control.json` + 工作区只读策略镜像 `.pod-runtime-policy.json`）；暂停瞬间通过 `interruptByParent` 立即中止对应运行中的子智能体，侧栏展示「全局急停中」横幅与模块「已暂停」徽章。
-  - 侧栏顶部新增跨模块 **「待你拍板（Waiting for You）」** 聚合栏，实时汇总所有会话/子智能体的 `pendingInteraction`、Muse 审批中任务与密文保险箱待填申请单，一键直达对应会话或密文卡。
+  - 新增全局一键急停与按模块单独暂停/恢复（`lib/control-state.js`、`~/.dsh/pod-control.json` + 工作区只读策略镜像 `.pod-runtime-policy.json`）；暂停瞬间通过 `interruptByParent` 立即中止对应运行中的子智能体，模块行内保留轻量「已暂停」徽章。
+  - 将跨模块 **「待你拍板（Waiting for You）」** 与全局急停状态直接合并进 **星玲下方现有状态气泡与下拉菜单**（不新增独立侧栏区块），实时汇总全部会话/子智能体的 `pendingInteraction`、Muse 审批中任务与密文保险箱待填申请单，点击气泡一键直达对应会话、密文卡或解除全局急停。
   - 新增可配置子智能体护栏（连续无进展续跑熔断、同一报错 3 次熔断、分级拍板、外部不可信输入降权、合并收割唤醒）并同步写入默认 `AGENTS.md` 模板。
 - **宿主密文保险箱与代理注入**：
   - 新增 AES-256-GCM 宿主密文保险箱（`lib/secret-vault.js`，独立 `0600` 存储于 `~/.dsh/pod-secrets.vault.json` 与 `~/.dsh/pod-secrets.key`），支持密文申请单输入卡、版本轮换与即时撤销擦除，API 与聊天上下文永不回显明文。
