@@ -4156,21 +4156,27 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				const top = Math.round(window.innerHeight * 0.84);
 				return { card: null, left, top, bottom: top, width, gutter: 0 };
 			})();
-			const onBeforeFill = guideName === MAIN_TITLE && (pendingBind?.kind !== "main" || rect === null) && typeof startMain === "function"
-				? async () => {
-					await startMain(byId);
+			const onFill = guideName === MAIN_TITLE && (pendingBind?.kind !== "main" || rect === null) && typeof startMain === "function"
+				? async (prompt) => {
+					await startMain(byId, prompt);
+					const snippet = prompt.slice(0, 12);
 					const deadline = Date.now() + 3000;
 					while (Date.now() < deadline) {
-						const card = document.querySelector("[data-composer-card]");
-						if (card && card.querySelector("[data-composer-input], [contenteditable='true'], textarea")) return card;
-						await new Promise((resolve) => setTimeout(resolve, 80));
+						const input = document.querySelector("[data-composer-input]");
+						const value = input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement ? input.value : input?.textContent ?? "";
+						if (input != null && value.includes(snippet)) {
+							input.focus();
+							return true;
+						}
+						await new Promise((resolve) => setTimeout(resolve, 60));
 					}
-					return document.querySelector("[data-composer-card]");
+					const card = document.querySelector("[data-composer-card]");
+					return fillComposer(card ?? rect?.card ?? null, prompt);
 				}
 				: null;
 			return h(Fragment, null,
 				h("span", { ref: anchorRef, className: "cc-dock-anchor", "aria-hidden": true }),
-				ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onBeforeFill }), document.body));
+				ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onFill }), document.body));
 		}
 
 		// ---- 侧栏「Pod + 模块」与会话头部 ----
@@ -6953,7 +6959,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			return MODULE_CATALOG.some((entry) => entry.name === name) ? name : null;
 		}
 
-		/** 把引导话术接在这张卡片输入框已有草稿后面（textarea 或 contenteditable 都认），由你决定发不发。 */
+		/** 宿主 uiSession 注入的当前会话输入操作句柄（按 composer card 登记，供同页 HeroMark 引导复用）。 */
+		const composerInputActions = new WeakMap();
+		/** 把引导话术写入这张卡片的输入框（优先走宿主 Lexical inputActions，再兜底原生输入事件），由你决定发不发。 */
 		const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 		// 等浏览器把选区变化通知给 Lexical（selectionchange 是异步任务，一帧不一定够），最多等 150ms
 		const selectionSettled = (change) => new Promise((resolve) => {
@@ -6966,8 +6974,36 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			document.addEventListener("selectionchange", done);
 			change();
 		});
-		async function fillComposer(card, text) {
-			const input = card?.querySelector("[data-composer-input]");
+		async function fillComposer(card, text, directInputActions) {
+			const input = card?.querySelector("[data-composer-input]") ?? null;
+			const actions = directInputActions ?? (card != null ? composerInputActions.get(card) : null) ?? null;
+			if (actions != null && typeof actions.setDraft === "function") {
+				const existing = (input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement
+					? input.value
+					: input?.textContent ?? "").trim();
+				if (existing === "") {
+					actions.setDraft(text);
+				} else {
+					let appended = false;
+					if (typeof actions.captureInsertion === "function" && typeof actions.insertText === "function") {
+						try {
+							const span = actions.captureInsertion();
+							appended = actions.insertText(`\n\n${text}`, span) === true;
+						} catch {
+							appended = false;
+						}
+					}
+					if (!appended) actions.setDraft(`${existing}\n\n${text}`);
+				}
+				if (typeof actions.persistDraft === "function") {
+					try { actions.persistDraft(); } catch { /* ignore */ }
+				}
+				await nextFrame();
+				input?.focus();
+				if (input == null) return true;
+				const current = input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement ? input.value : input.textContent ?? "";
+				return current.includes(text.slice(0, 12));
+			}
 			if (input == null) return false;
 			input.focus();
 			if (input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement) {
@@ -6979,9 +7015,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					input.dispatchEvent(new Event("input", { bubbles: true }));
 				}
 			} else {
-				// Lexical 只认光标处插入的不含换行的文字：有草稿就把话术接在末尾，草稿原样不动
+				// 兜底：无 inputActions 时走 Lexical 支持的 paste / execCommand，绝不直接改 textContent 造成点击即被 EditorState 刷空
 				const hasDraft = (input.textContent ?? "").trim() !== "";
-				// 先让聚焦时恢复的旧选区落定，再把光标放到末尾并等 Lexical 同步，粘贴才不会盖掉之前选中的草稿
 				await selectionSettled(() => {});
 				await selectionSettled(() => {
 					const selection = window.getSelection();
@@ -6989,15 +7024,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					if (hasDraft) selection?.collapseToEnd();
 				});
 				const insert = hasDraft ? ` ${text}` : text;
-				// 走粘贴：逐字输入会触发 Lexical 的 Markdown 快捷键，`email_*`、`mcp__aihot__` 这类下划线会把整段吃掉
 				const data = new DataTransfer();
 				data.setData("text/plain", insert);
 				const pasted = !input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-				if (!pasted && !document.execCommand("insertText", false, insert)) {
-					input.textContent = hasDraft ? `${input.textContent}${insert}` : text;
-					input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: insert }));
-				}
-				// Lexical 下一帧才把粘贴的文字画进 DOM；没填进去就别把引导标成完成
+				if (!pasted) document.execCommand("insertText", false, insert);
 				await nextFrame();
 				return (input.textContent ?? "").includes(text.slice(0, 12));
 			}
@@ -7038,7 +7068,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			return status;
 		}
 		const guideVisible = (name) => onboardingFor(name) !== null && !guideSnoozed.has(name) && !onboardingDone(guideStorage(), name);
-		function GuideCard({ name, rect, onBeforeFill }) {
+		function GuideCard({ name, rect, onFill, inputActions }) {
 			const [, bump] = useState(0);
 			const filling = useRef(false);
 			const setupStatus = useSetupStatus();
@@ -7072,8 +7102,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 							if (filling.current) return;
 							filling.current = true;
 							Promise.resolve()
-								.then(() => (typeof onBeforeFill === "function" ? onBeforeFill() : rect.card))
-								.then((targetCard) => fillComposer(targetCard ?? rect.card, guide.prompt))
+								.then(() => (typeof onFill === "function" ? onFill(guide.prompt) : fillComposer(rect.card, guide.prompt, inputActions)))
 								.then((filled) => {
 									filling.current = false;
 									if (filled) finish();
@@ -7088,7 +7117,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 						} }, "以后再说"))));
 		}
 
-		function DockOverlay({ sessionId, useSessions, useSessionStatus, openWorker, stopWorker, refreshCatalog, openRouter }) {
+		function DockOverlay({ sessionId, useSessions, useSessionStatus, inputActions, openWorker, stopWorker, refreshCatalog, openRouter }) {
 			const anchorRef = useRef(null);
 			useAttachmentKeeper(sessionId, anchorRef);
 			usePendingTick();
@@ -7142,6 +7171,13 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			// 只标记主会话这一张卡片（右栏 Worker 记录也有输入框卡片，不能波及）
 			const card = rect?.card ?? null;
 			useEffect(() => {
+				if (card === null || inputActions == null) return void 0;
+				composerInputActions.set(card, inputActions);
+				return () => {
+					if (composerInputActions.get(card) === inputActions) composerInputActions.delete(card);
+				};
+			}, [card, inputActions]);
+			useEffect(() => {
 				// 有气泡时在卡片上方让出一条停靠带，气泡不再盖住上面的消息
 				if (card === null) return void 0;
 				card.toggleAttribute("data-cc-bubbles", hasBubbles);
@@ -7154,7 +7190,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const home = null;
 			const guideName = guideModuleOf(sessionId, byId);
 			const overlay = h(Fragment, null,
-				guideName !== null && items.length === 0 ? h(GuideCard, { key: guideName, name: guideName, rect }) : null,
+				guideName !== null && items.length === 0 ? h(GuideCard, { key: guideName, name: guideName, rect, inputActions }) : null,
 				h("div", { className: "cc-bubbles", "aria-live": "polite", style: { left: bubblesLeft, bottom: aboveCard - 2, maxWidth: Math.max(160, rect.left + rect.width - bubblesLeft - 8), "--cc-wk": wkColor } },
 					items.map((item) => h(Bubble, { key: item.id, sessionId, item, live: item.kind === "muse" ? muse.find((task) => task.id === item.taskId) ?? null : item.external ? gemini.find((task) => task.cwd === item.cwd && (task.turns ?? 1) === item.turns) ?? null : null, now, home, openWorker, stopWorker, registerEl }))));
 			return h(Fragment, null, anchor, ReactDOM.createPortal(overlay, document.body));
@@ -7407,11 +7443,11 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					await renameSession(old, `旧主会话 ${day.getMonth() + 1}-${day.getDate()}`);
 				}
 			};
-			// 开新会话；给了目录就先把目录登记成 dsh 工作区（幂等），再在那里开
-			const startSession = async (dir) => {
+			// 开新会话；给了目录就先把目录登记成 dsh 工作区（幂等），再在那里开；支持透传原生 StartSessionOptions（如 { prompt, whenDraftExists }）
+			const startSession = async (dir, options) => {
 				ctx.layout.selectPanel(null);
 				if (typeof dir !== "string") {
-					ctx.uiWorkspace.startSession();
+					ctx.uiWorkspace.startSession(void 0, options);
 					return;
 				}
 				await ensureDir(dir);
@@ -7419,7 +7455,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				const workspace = created?.workspace ?? created?.value?.workspace ?? created;
 				const workspaceId = workspace?.workspaceId ?? workspace?.id;
 				if (typeof workspaceId !== "string") throw new Error(`pod-ui: 无法登记工作区 ${dir}`);
-				ctx.uiWorkspace.startSession(workspaceId);
+				ctx.uiWorkspace.startSession(workspaceId, options);
 			};
 			const brandActions = () => ({
 				// 打开过「插件」「自动化任务」面板时，先退回对话视图
@@ -7578,9 +7614,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				priority: 10,
 				inject: () => ({
 					openSession: openSessionClean,
-					startMain: (byId) => {
+					startMain: (byId, prompt) => {
 						beginPending({ kind: "main", name: MAIN_TITLE, previousMain: pickRouterId(byId), dir: MAIN_DIR }, byId);
-						return startSession(MAIN_DIR);
+						return startSession(MAIN_DIR, typeof prompt === "string" && prompt !== "" ? { prompt, whenDraftExists: "append" } : void 0);
 					}
 				})
 			}, HeroMark));
