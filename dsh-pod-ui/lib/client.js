@@ -2465,22 +2465,31 @@ div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.head
 @keyframes cc-badge-in { from { transform: scale(0); } }
 /* 新会话页：吉祥物和输入框之间留一道空隙，不贴着。display:block 让它不落在一行文字里，点空白处就不会在它旁边放出光标 */
 .cc-hero-mark { display: block; margin: -30px auto 0; user-select: none; }
-/* 新手引导卡：与 Glow 磨砂卡片/输入框统一圆角、光泽与层级，开屏期隐藏防止穿透闪动 */
+/* 新手引导卡：保留标志性的外置星铃立绘站在卡片上沿，卡内与 Glow 磨砂体系统一排版，开屏期隐藏防止穿透闪动 */
 html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events: none !important; animation: none !important; }
 .cc-guide {
 	position: fixed; z-index: 60; box-sizing: border-box;
+	display: flex; flex-direction: column; align-items: center;
 	color: var(--dsw-alias-label-primary, #141319); font-size: 13px; line-height: 1.5;
 	--cc-guide-accent: var(--cc-accent, #2F6BFF);
 	animation: cc-guide-in .24s cubic-bezier(.22, 1, .36, 1) both;
 }
+.cc-guide-mascot {
+	position: relative; z-index: 2; flex: none; display: block;
+	width: auto; max-width: 100%; object-fit: contain;
+	margin-bottom: -10px;
+	filter: drop-shadow(0 14px 18px rgba(31, 42, 89, .24));
+	user-select: none; pointer-events: none;
+}
+[data-ds-dark-theme] .cc-guide-mascot { filter: drop-shadow(0 14px 20px rgba(0, 0, 0, .58)); }
 .cc-guide-body {
-	width: 100%; max-height: 100%; overflow-y: auto; box-sizing: border-box;
-	display: flex; flex-direction: column; gap: 13px;
+	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box;
+	display: flex; flex-direction: column; gap: 11px;
 	padding: 18px 20px 15px; text-align: left;
 	border-radius: 24px; corner-shape: round !important;
 	border: 1px solid color-mix(in srgb, var(--cc-guide-accent) 22%, rgba(255, 255, 255, .6));
 	background:
-		radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--cc-guide-accent) 11%, transparent), transparent 62%),
+		radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--cc-guide-accent) 11%, transparent), transparent 62%),
 		linear-gradient(145deg, rgba(47, 107, 255, .05), rgba(20, 163, 168, .04) 55%, rgba(224, 122, 46, .03)),
 		rgba(255, 255, 255, .86);
 	backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%);
@@ -2493,7 +2502,7 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 [data-ds-dark-theme] .cc-guide-body {
 	border-color: color-mix(in srgb, var(--cc-guide-accent) 34%, rgba(255, 255, 255, .10));
 	background:
-		radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--cc-guide-accent) 20%, transparent), transparent 62%),
+		radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--cc-guide-accent) 20%, transparent), transparent 62%),
 		linear-gradient(145deg, rgba(47, 107, 255, .13), rgba(20, 163, 168, .08) 55%, rgba(224, 122, 46, .06)),
 		rgba(20, 19, 25, .88);
 	box-shadow:
@@ -2501,34 +2510,8 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 		0 0 28px -10px color-mix(in srgb, var(--cc-guide-accent) 44%, transparent),
 		0 1px 0 rgba(244, 242, 248, .14) inset;
 }
-.cc-guide-head { display: flex; align-items: center; gap: 15px; min-width: 0; }
-.cc-guide-stage {
-	position: relative; flex: none; width: 72px; height: 72px;
-	display: grid; place-items: center; border-radius: 20px; corner-shape: round !important;
-	background:
-		radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--cc-guide-accent) 18%, rgba(255, 255, 255, .92)), color-mix(in srgb, var(--cc-guide-accent) 7%, rgba(255, 255, 255, .74)));
-	border: 1px solid color-mix(in srgb, var(--cc-guide-accent) 22%, rgba(255, 255, 255, .7));
-	box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--cc-guide-accent) 45%, transparent), 0 1px 0 rgba(255, 255, 255, .9) inset;
-}
-[data-ds-dark-theme] .cc-guide-stage {
-	background:
-		radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--cc-guide-accent) 30%, rgba(36, 35, 48, .9)), color-mix(in srgb, var(--cc-guide-accent) 12%, rgba(20, 19, 25, .82)));
-	border-color: color-mix(in srgb, var(--cc-guide-accent) 40%, rgba(255, 255, 255, .14));
-	box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .65), 0 1px 0 rgba(255, 255, 255, .16) inset;
-}
-.cc-guide-mascot {
-	display: block; width: 64px; height: 64px; object-fit: contain;
-	filter: drop-shadow(0 6px 10px rgba(31, 42, 89, .22));
-	user-select: none; pointer-events: none;
-}
-.cc-guide-glyph {
-	position: absolute; right: -5px; bottom: -5px;
-	display: inline-flex; padding: 2px; border-radius: 50%; corner-shape: round !important;
-	background: rgba(255, 255, 255, .94);
-	box-shadow: 0 4px 10px -4px rgba(20, 30, 80, .35);
-}
-[data-ds-dark-theme] .cc-guide-glyph { background: rgba(20, 19, 25, .96); box-shadow: 0 4px 12px -2px rgba(0, 0, 0, .75); }
-.cc-guide-glyph .cc-av { width: 22px; height: 22px; box-shadow: none; }
+.cc-guide-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cc-guide-head .cc-av { width: 38px; height: 38px; flex: none; }
 .cc-guide-intro { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .cc-guide-kicker {
 	display: inline-flex; align-items: center; gap: 6px; width: fit-content;
@@ -2544,12 +2527,12 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 	box-shadow: 0 0 0 2px color-mix(in srgb, var(--cc-guide-accent) 24%, transparent);
 }
 .cc-guide-title {
-	margin: 2px 0 0; font-size: 16px; font-weight: 700; line-height: 1.3; letter-spacing: -.015em;
+	margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; letter-spacing: -.015em;
 	color: var(--dsw-alias-label-primary, #141319);
 }
 [data-ds-dark-theme] .cc-guide-title { color: #f5f4fa; }
 .cc-guide-say {
-	margin: 0; font-size: 13px; line-height: 1.5;
+	margin: 0; font-size: 13px; line-height: 1.55;
 	color: var(--dsw-alias-label-secondary, #525970);
 }
 [data-ds-dark-theme] .cc-guide-say { color: #b7bbd0; }
@@ -2654,10 +2637,10 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 }
 .cc-guide-actions .cc-guide-go svg { width: 14px; height: 14px; flex: none; }
 @media (max-width: 520px) {
-	.cc-guide-body { padding: 14px 14px 12px; gap: 11px; border-radius: 20px; }
-	.cc-guide-head { gap: 12px; align-items: flex-start; }
-	.cc-guide-stage { width: 58px; height: 58px; border-radius: 16px; }
-	.cc-guide-mascot { width: 52px; height: 52px; }
+	.cc-guide-mascot { max-height: 84px; margin-bottom: -8px; }
+	.cc-guide-body { padding: 15px 14px 12px; gap: 10px; border-radius: 20px; }
+	.cc-guide-head { gap: 10px; }
+	.cc-guide-head .cc-av { width: 34px; height: 34px; }
 	.cc-guide-check { flex-wrap: wrap; gap: 6px; }
 	.cc-guide-actions button { min-height: 36px; }
 }
@@ -3820,7 +3803,6 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-body {
 	background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none;
 	border-color: #0000001a; box-shadow: 0 14px 36px -18px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .04);
 }
-html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-stage { background: #f6f7f9; border-color: #00000014; box-shadow: none; }
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-checks { background: #f9fafb; border-color: #00000012; }
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-actions .cc-guide-done { background: #fff; border-color: #0000001f; }
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-actions .cc-guide-done:hover { background: #f5f6f7; }
@@ -3847,8 +3829,6 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-body {
 	background: var(--dsw-static-neutral-bluish-875, rgb(35, 35, 36)); backdrop-filter: none; -webkit-backdrop-filter: none;
 	border-color: rgba(255, 255, 255, .12); box-shadow: 0 18px 44px -18px rgba(0, 0, 0, .65);
 }
-html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-stage { background: var(--dsw-static-neutral-bluish-850, rgb(44, 44, 46)); border-color: rgba(255, 255, 255, .10); box-shadow: none; }
-html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-glyph { background: var(--dsw-static-neutral-bluish-875, rgb(35, 35, 36)); }
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .10); }
 `;
 
@@ -7436,26 +7416,26 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 			};
 			const isMain = name === MAIN_TITLE;
 			const accent = isMain ? null : MODULE_LOOKS[name]?.color ?? null;
+			const mascotPx = 108;
 			const width = Math.round(Math.min(rect.width, 520));
 			const left = Math.round(rect.left + Math.max(0, (rect.width - width) / 2));
 			const bottom = Math.round(window.innerHeight - rect.top + 14);
-			const room = Math.max(Math.round(rect.top - 22), 160);
+			const room = Math.max(Math.round(rect.top - 18), 160);
+			const showMascot = room >= mascotPx + 200;
 			const style = accent === null
 				? { left, bottom, width, maxHeight: room }
 				: { left, bottom, width, maxHeight: room, "--cc-guide-accent": accent };
 			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style },
+				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: mascotPx, draggable: false }),
 				h("div", { className: "cc-guide-body" },
 					h("div", { className: "cc-guide-head" },
-						h("div", { className: "cc-guide-stage" },
-							h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", width: 64, height: 64, draggable: false }),
-							h("span", { className: "cc-guide-glyph", "aria-hidden": true },
-								h(SessionAvatar, { id: name, isRouter: isMain, running: false }))),
+						h(SessionAvatar, { id: name, isRouter: isMain, running: false }),
 						h("div", { className: "cc-guide-intro" },
 							h("div", { className: "cc-guide-kicker" },
 								h("span", { className: "cc-guide-kicker-dot", "aria-hidden": true }),
 								`${name} · ${isMain ? "新手引导" : "模块引导"}`),
-							h("h3", { className: "cc-guide-title" }, guide.title),
-							h("p", { className: "cc-guide-say" }, guide.say))),
+							h("h3", { className: "cc-guide-title" }, guide.title))),
+					h("p", { className: "cc-guide-say" }, guide.say),
 					checks.length > 0 && h("div", { className: "cc-guide-checks", "aria-label": "环境与前置插件检查" },
 						checks.map((item) => h("div", { key: item.id, className: "cc-guide-check", "data-ready": item.ready || undefined },
 							h("span", { className: "cc-guide-check-main" },
