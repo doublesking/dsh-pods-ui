@@ -665,7 +665,7 @@ ${NATIVE.crumbs}, [data-slot="conversation.session.header.actions"] > :not(.cc-h
 ${NATIVE.panels}, [data-slot="settings.launcher"] { display: none !important; }
 /* 页签行不能 display:none：dsh 按可用宽度把放不下的视图挤进溢出菜单，宽度为 0 时「轨迹」等会消失。压成 0 高且不可见，宽度照留 */
 div:has(> [data-conversation-tabs]) { height: 0 !important; min-height: 0 !important; overflow: hidden !important; visibility: hidden !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
-div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.header.utilities"] span:has(> ${NATIVE.moreOps}), [data-sidebar-right-expand] { display: none !important; }
+div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.header.utilities"] span:has(> ${NATIVE.moreOps}), [class*="_headerUtilities"] [class*="_headerMenuButton"], [class*="_headerUtilities"] [data-slot="contextMenu.button"], [data-sidebar-right-expand] { display: none !important; }
 /* 回复下方的操作行和右侧轮次导航：悬停或键盘聚焦时才出现 */
 @media (hover: hover) {
 	[data-actions-reveal] [data-clock] { opacity: 0; transition: opacity .18s ease; }
@@ -1447,10 +1447,51 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[ari
 .cc-head-t small[data-running] { color: var(--cc-ok); }
 [data-composer-card][data-cc-bubbles] { margin-top: 52px; }
 
-/* 星铃保持清晰：首条消息从她和气泡下方开始，滚到身后的消息才淡化。 */
-/* 主区域（主会话与各模块）顶部统一只留星铃及右上必要操作，不再重复显示标题栏，并减少顶部留白。 */
-[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { height: 162px !important; min-height: 0 !important; padding: 8px !important; box-sizing: border-box; align-items: flex-start; flex-shrink: 0; border-bottom: 0 !important; }
-[data-cc-pet-dimmed] { opacity: .22; transition: opacity .2s; }
+/* 星铃顶部悬浮区：由下至上、由浅及深的半透明渐变背景遮罩，底部自然消融；首条消息仍在星铃下方，上滚文字平滑融入遮罩背后而不生硬截断。 */
+[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) {
+	--cc-pet-fade-rgb: 247, 246, 243;
+	position: absolute !important; top: 0; left: 0; right: 0; z-index: 15;
+	height: 176px !important; min-height: 0 !important; padding: 8px !important;
+	box-sizing: border-box; align-items: flex-start; flex-shrink: 0;
+	border-bottom: 0 !important; background: transparent !important;
+	pointer-events: none;
+}
+body[data-ds-dark-theme] [class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) {
+	--cc-pet-fade-rgb: 6, 6, 9;
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) {
+	--cc-pet-fade-rgb: 255, 255, 255;
+}
+html[data-cc-skin="classic"] body[data-ds-dark-theme] [class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) {
+	--cc-pet-fade-rgb: 21, 21, 23;
+}
+[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"])::before {
+	content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+	background: linear-gradient(
+		to top,
+		rgba(var(--cc-pet-fade-rgb), 0) 0%,
+		rgba(var(--cc-pet-fade-rgb), .18) 20%,
+		rgba(var(--cc-pet-fade-rgb), .50) 48%,
+		rgba(var(--cc-pet-fade-rgb), .78) 76%,
+		rgba(var(--cc-pet-fade-rgb), .92) 100%
+	);
+}
+[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"])::after {
+	content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+	-webkit-backdrop-filter: blur(8px) saturate(125%);
+	backdrop-filter: blur(8px) saturate(125%);
+	-webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, .28) 32%, #000 78%);
+	mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, .28) 32%, #000 78%);
+}
+[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) > * {
+	position: relative; z-index: 2; pointer-events: none;
+}
+[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) :is(button, a, [role="button"], [tabindex]) {
+	pointer-events: auto;
+}
+[class*="_header"][data-cc-pet-header] ~ * [data-chat-flow] {
+	padding-top: 158px !important;
+}
 .cc-chat-pet { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translateX(-50%); pointer-events: none; }
 .cc-chat-pet-art { display: grid; place-items: end center; height: 116px; width: 90px; filter: drop-shadow(0 5px 9px rgba(68, 56, 128, .16)); }
 .cc-chat-pet-art > img { width: 79px; height: 116px; object-fit: contain; transform-origin: 50% 95%; animation: cc-pet-breathe 3.4s ease-in-out infinite; }
@@ -1470,13 +1511,14 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-find-scopes button[ari
 [data-ds-dark-theme] .cc-chat-pet[data-alert="paused"] .cc-chat-pet-label { border-color: rgba(252, 165, 165, .52); }
 @keyframes cc-pet-breathe { 50% { transform: translateY(-2px) rotate(1deg); } }
 @media (max-width: 560px), (max-height: 560px) {
-	[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { height: 124px !important; padding: 8px !important; }
+	[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { height: 138px !important; padding: 8px !important; }
+	[class*="_header"][data-cc-pet-header] ~ * [data-chat-flow] { padding-top: 122px !important; }
 	.cc-chat-pet-art { position: relative; height: 80px; width: 64px; }
 	.cc-chat-pet-art > img { height: 80px; width: 55px; }
 	.cc-chat-pet-art > .cc-mascot { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%) scale(.69); transform-origin: bottom center; }
 	.cc-chat-pet-label { min-height: 26px; font-size: 10px; }
 }
-@media (prefers-reduced-motion: reduce) { .cc-chat-pet-art > img { animation: none; } [data-cc-pet-dimmed] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cc-chat-pet-art > img { animation: none; } }
 
 .cc-perch { position: fixed; z-index: 20; pointer-events: none; transform-origin: 50% 100%; filter: drop-shadow(0 6px 8px rgba(20, 30, 90, .22)); }
 /* 气泡始终单行，放不下就横向滚动（右侧渐隐），停靠带高度固定，不会叠高压住上方消息 */
@@ -2219,7 +2261,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			if (reminder !== null) others.push({ label: reminder.getAttribute("aria-label") ?? "提醒", onSelect: () => reminder.click() });
 			const expand = header.querySelector("[data-sidebar-right-expand]");
 			if (expand !== null) others.push({ label: "打开右侧栏", onSelect: () => expand.click() });
-			const moreOps = header.querySelector(`[data-slot="conversation.session.header.utilities"] ${NATIVE.moreOps}`);
+			const moreOps = header.querySelector(`[data-slot="conversation.session.header.utilities"] ${NATIVE.moreOps}, [class*="_headerUtilities"] [class*="_headerMenuButton"], [class*="_headerUtilities"] [data-slot="contextMenu.button"] button`);
 			if (moreOps !== null) others.push({ label: "下载 Session 日志", onSelect: () => proxyMenuItem(moreOps, TEXT.downloadLog) });
 			return tabs.length > 0 && others.length > 0 ? [...tabs, "sep", ...others] : [...tabs, ...others];
 		}
