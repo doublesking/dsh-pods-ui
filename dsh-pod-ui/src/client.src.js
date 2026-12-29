@@ -686,6 +686,10 @@ ${NATIVE.panels}, [data-slot="settings.launcher"] { display: none !important; }
 /* 页签行不能 display:none：dsh 按可用宽度把放不下的视图挤进溢出菜单，宽度为 0 时「轨迹」等会消失。压成 0 高且不可见，宽度照留 */
 div:has(> [data-conversation-tabs]) { height: 0 !important; min-height: 0 !important; overflow: hidden !important; visibility: hidden !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
 div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.header.utilities"] span:has(> ${NATIVE.moreOps}), [class*="_headerUtilities"] [class*="_headerMenuButton"], [class*="_headerUtilities"] [data-slot="contextMenu.button"], [data-sidebar-right-expand] { display: none !important; }
+/* 隐藏每轮对话底部的「已编辑 N 个文件」diff 卡片（显式交付的 [data-presented-files-row] 仍保留） */
+[data-chat-flow] [data-changed-files],
+[data-chat-flow-kind="turn-tail"]:has(> [data-slot] > [data-changed-files]:only-child) { display: none !important; }
+[data-chat-flow] [data-after-changes] { margin-top: 0 !important; }
 /* 回复下方的操作行和右侧轮次导航：悬停或键盘聚焦时才出现 */
 @media (hover: hover) {
 	[data-actions-reveal] [data-clock] { opacity: 0; transition: opacity .18s ease; }
@@ -4481,8 +4485,18 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 				routerId
 			});
 			const globalPaused = live.control?.globalPaused === true;
+			const { value: setupStatus } = useSetupStatusState();
+			const companionName = typeof setupStatus?.companionName === "string" && setupStatus.companionName.trim() !== ""
+				? setupStatus.companionName.trim()
+				: "星铃";
 			const [state] = useRouterStatus(useSessions, true, "current");
 			const presentation = chatPetPresentation(state, activity);
+			const wasBusyRef = useRef(presentation.busy);
+			useEffect(() => {
+				const wasBusy = wasBusyRef.current;
+				wasBusyRef.current = presentation.busy;
+				if (wasBusy && !presentation.busy) void loadSetupStatus();
+			}, [presentation.busy]);
 			const label = chatPetBubble(state, activity, {
 				work, progress, helpers, pending, failed,
 				waitingCount: waitingItems.length,
@@ -4591,10 +4605,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 						: h("img", { src: ASSETS[`xingling-activity-${presentation.activity}`], alt: "", draggable: false })),
 				h("button", {
 					type: "button", className: "cc-chat-pet-label", title: label,
-					"aria-label": waitingItems.length > 0 ? `星铃：${label}，查看待拍板事项或切换空闲形态` : `星铃：${label}，切换空闲形态`,
+					"aria-label": waitingItems.length > 0 ? `${companionName}：${label}，查看待拍板事项或切换空闲形态` : `${companionName}：${label}，切换空闲形态`,
 					"aria-haspopup": "menu", "aria-expanded": menuAnchor !== null,
 					onClick: (event) => setMenuAnchor(menuAnchor ? null : event.currentTarget)
-				}, h("span", { "aria-live": "polite" }, `星铃 · ${label}`), h("span", { "aria-hidden": true }, "⌄")),
+				}, h("span", { "aria-live": "polite" }, `${companionName} · ${label}`), h("span", { "aria-hidden": true }, "⌄")),
 				h(PopMenu, { anchor: menuAnchor, onClose: closeMenu, fitViewport: true, items: menuItems })), document.body));
 		}
 

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { resolvePodConfig } from "../lib/config.js";
-import { bootstrapPodWorkspace, inspectSetupStatus, isPluginInstalled } from "../lib/bootstrap.js";
+import { bootstrapPodWorkspace, extractCompanionName, inspectSetupStatus, isPluginInstalled } from "../lib/bootstrap.js";
 
 test("bootstrapPodWorkspace seeds memory, ledger, global reply style and five modules idempotently", async () => {
 	const root = mkdtempSync(path.join(tmpdir(), "pod-bootstrap-"));
@@ -58,7 +58,7 @@ test("bootstrapPodWorkspace respects autoSeed: false (creates dirs only, seeds 0
 	}
 });
 
-test("inspectSetupStatus reports workspace readiness and installed prerequisite plugins", async () => {
+test("inspectSetupStatus reports workspace readiness, companionName, and installed prerequisite plugins", async () => {
 	const root = mkdtempSync(path.join(tmpdir(), "pod-status-"));
 	try {
 		const workDir = path.join(root, "work");
@@ -70,6 +70,7 @@ test("inspectSetupStatus reports workspace readiness and installed prerequisite 
 		const before = inspectSetupStatus({ workDir, dshHome, profileDir, modules: cfg.modules });
 		assert.equal(before.memoryReady, false);
 		assert.equal(before.rulesReady, false);
+		assert.equal(before.companionName, "星铃");
 		assert.equal(before.plugins.email.installed, false);
 		assert.equal(before.plugins.authGate.installed, false);
 
@@ -85,9 +86,23 @@ test("inspectSetupStatus reports workspace readiness and installed prerequisite 
 		assert.equal(after.ledgerReady, true);
 		assert.equal(after.rulesReady, true);
 		assert.equal(after.modulesReady, true);
+		assert.equal(after.companionName, "星铃");
 		assert.equal(after.plugins.email.installed, true);
 		assert.equal(after.plugins.authGate.installed, true);
+
+		// Renaming the companion in memory/user.md is picked up immediately
+		writeFileSync(path.join(workDir, "memory", "user.md"), "## 基本偏好\n- 称呼：User\n- 我的名字：Pod（星铃）\n");
+		const renamed = inspectSetupStatus({ workDir, dshHome, profileDir, modules: cfg.modules });
+		assert.equal(renamed.companionName, "Pod");
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+});
+
+test("extractCompanionName parses custom names and strips parenthetical notes or placeholders", () => {
+	assert.equal(extractCompanionName("- 我的名字：Pod（星铃）"), "Pod");
+	assert.equal(extractCompanionName("- 助手名字：**阿拉蕾** (原名星铃)"), "阿拉蕾");
+	assert.equal(extractCompanionName("- Assistant Name: Nova"), "Nova");
+	assert.equal(extractCompanionName("- 助手昵称：待确认"), "星铃");
+	assert.equal(extractCompanionName("- 称呼：Alex"), "星铃");
 });

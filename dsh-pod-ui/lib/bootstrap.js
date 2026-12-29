@@ -155,7 +155,30 @@ export function isPluginInstalled(profileDir, pluginName) {
 	}
 }
 
-/** 返回只读开箱就绪状态，供前端新手引导展示。 */
+export const DEFAULT_COMPANION_NAME = "星铃";
+
+const COMPANION_NAME_LINE_RE = /^\s*(?:[-*+]\s*)?(?:我的名字|助手名字|助手昵称|助手称呼|小搭档名字|伴侣名字|形象名字|AI\s*(?:名字|昵称|称呼)|叫我|Companion\s*Name|Assistant\s*Name|My\s*Name)\s*[:：]\s*(.+?)\s*$/i;
+const COMPANION_NAME_PLACEHOLDER_RE = /^(?:待确认|待填写|未设置|默认|暂无|无|tbd|n\/a|none)$/i;
+
+/** 从 memory/user.md 等文本中提取用户给助手起的名字（自动剥离括号备注与格式符号），缺省回退默认名。 */
+export function extractCompanionName(markdown, fallback = DEFAULT_COMPANION_NAME) {
+	if (typeof markdown !== "string" || markdown.trim() === "") return fallback;
+	for (const line of markdown.split(/\r?\n/)) {
+		const m = COMPANION_NAME_LINE_RE.exec(line);
+		if (!m) continue;
+		let raw = m[1]
+			.replace(/[*_`~]/g, "")
+			.replace(/[（(][^）)]*[）)]/g, "")
+			.replace(/[「」『』“”"']/g, "")
+			.split(/[，,；;。|/]/)[0]
+			.trim();
+		if (raw === "" || raw.length > 16 || COMPANION_NAME_PLACEHOLDER_RE.test(raw)) continue;
+		return raw;
+	}
+	return fallback;
+}
+
+/** 返回只读开箱就绪状态与助手当前名字，供前端新手引导与顶部形象气泡实时展示。 */
 export function inspectSetupStatus({ workDir, dshHome, profileDir, modules = [] }) {
 	const memoryReady = typeof workDir === "string" && existsSync(path.join(workDir, "memory", "INDEX.md"));
 	const ledgerReady = typeof workDir === "string" && existsSync(path.join(workDir, ".agent-log"));
@@ -168,6 +191,7 @@ export function inspectSetupStatus({ workDir, dshHome, profileDir, modules = [] 
 	const modulesReady = seededModules.length > 0 && seededModules.every((m) => existsSync(path.join(m.dir, "AGENTS.md")));
 
 	let onboardingResetEpoch = null;
+	let companionName = DEFAULT_COMPANION_NAME;
 	if (typeof workDir === "string") {
 		const resetPath = path.join(workDir, ".pod-onboarding-reset");
 		if (existsSync(resetPath)) {
@@ -178,6 +202,19 @@ export function inspectSetupStatus({ workDir, dshHome, profileDir, modules = [] 
 				onboardingResetEpoch = null;
 			}
 		}
+		for (const rel of ["user.md", "INDEX.md"]) {
+			const filePath = path.join(workDir, "memory", rel);
+			if (!existsSync(filePath)) continue;
+			try {
+				const parsed = extractCompanionName(readFileSync(filePath, "utf8"), "");
+				if (parsed !== "") {
+					companionName = parsed;
+					break;
+				}
+			} catch {
+				// ignore unreadable memory file
+			}
+		}
 	}
 
 	return {
@@ -186,6 +223,7 @@ export function inspectSetupStatus({ workDir, dshHome, profileDir, modules = [] 
 		rulesReady,
 		modulesReady,
 		onboardingResetEpoch,
+		companionName,
 		plugins: {
 			email: {
 				name: "dsh-email",
