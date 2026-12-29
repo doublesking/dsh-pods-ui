@@ -746,14 +746,15 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 	animation: cc-guide-in .24s cubic-bezier(.22, 1, .36, 1) both;
 }
 .cc-guide-mascot {
-	position: relative; z-index: 2; flex: none; display: block;
+	position: relative; z-index: 0; flex: none; display: block;
 	width: auto; max-width: 100%; object-fit: contain;
-	margin-bottom: -10px;
-	filter: drop-shadow(0 14px 18px rgba(31, 42, 89, .24));
+	margin-bottom: -1px;
+	filter: drop-shadow(0 8px 16px rgba(31, 42, 89, .18));
 	user-select: none; pointer-events: none;
 }
-[data-ds-dark-theme] .cc-guide-mascot { filter: drop-shadow(0 14px 20px rgba(0, 0, 0, .58)); }
+[data-ds-dark-theme] .cc-guide-mascot { filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .52)); }
 .cc-guide-body {
+	position: relative; z-index: 1;
 	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box;
 	display: flex; flex-direction: column; gap: 11px;
 	padding: 18px 20px 15px; text-align: left;
@@ -908,7 +909,7 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 }
 .cc-guide-actions .cc-guide-go svg { width: 14px; height: 14px; flex: none; }
 @media (max-width: 520px) {
-	.cc-guide-mascot { max-height: 84px; margin-bottom: -8px; }
+	.cc-guide-mascot { max-height: 84px; margin-bottom: -1px; }
 	.cc-guide-body { padding: 15px 14px 12px; gap: 10px; border-radius: 20px; }
 	.cc-guide-head { gap: 10px; }
 	.cc-guide-head .cc-av { width: 34px; height: 34px; }
