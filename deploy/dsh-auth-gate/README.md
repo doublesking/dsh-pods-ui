@@ -21,7 +21,7 @@
 | `lib/rebridge-wiring.js`、`lib/launch-token-bridge.js`、`lib/host/shared/guard/rebridge.js`、`lib/host/shared/guard/resource.js`、`lib/host/shared/guard/guard.js` | 已通过 `dsh-auth-gate` 认证访问 `/` 或 `/index.html` 且缺/失效宿主 `dsh-auth-*` cookie 时，在进程内调用宿主 `connection.authorizeIndex` 签发官方宿主 cookie 并直接返回 `200 OK` + `Set-Cookie`（按 `cookieSecure` 补 `Secure`），不再 302 暴露 `/?token=`，也不依赖 `Sec-Fetch-*`；登录后直接落回干净路径，访问旧 `/?token=` 书签自动签发并剥离 query 跳回 `/`；仍严格保留宿主 `trustedHosts` 围栏（未授权 Host 照常 403） |
 | `lib/host/features/password/ui/password-change.ssr.js`、`lib/client.js` | 改密页和设置里「账号安全」的密码规则说明跟着改成 8 位；改密页同样改成 `same-origin` |
 
-另外，登录页的品牌图标三个圆都改成 Glow 蓝 `#2F6BFF`；页面上只有输入框显示光标、可以选中文字，点卡片其他地方不会再冒出光标。
+另外，登录页与首次设置页的品牌图标使用内联 SVG（`.pod-logo`），三个圆采用深浅色自适应 Glow 蓝渐变与柔光描边，两颗小圆以大圆为圆心通过 `@keyframes pod-orbit` 做 2.4s 轻缓往复轨道摆动（遵循 `prefers-reduced-motion`）；页面上只有输入框显示光标、可以选中文字，点卡片其他地方不会再冒出光标。
 
 **两处逻辑改动**：
 1. `lib/host/entities/user/model/password-policy.js` 的 `PASSWORD_MIN_LENGTH` 从 14 改成 8（Doubles 决定）。大写、小写、数字、符号四类字符的要求不变，首次设置、改密和命令行建号共用这一条规则。
