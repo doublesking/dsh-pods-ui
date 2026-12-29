@@ -1657,8 +1657,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] [class*="_header"][data-cc
 [class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) :is(button, a, [role="button"], [tabindex]) {
 	pointer-events: auto;
 }
-[class*="_header"][data-cc-pet-header] ~ * [data-chat-flow] {
-	padding-top: 158px !important;
+[data-phase="active"]:has([class*="_header"][data-cc-pet-header]) [class*="_scroll"] > [data-chat-flow]:not([data-step-process-content]),
+[class*="_scroll"] > [data-chat-flow][data-cc-pet-flow]:not([data-step-process-content]) {
+	padding-top: 162px !important;
 }
 .cc-chat-pet { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translateX(-50%); pointer-events: none; }
 .cc-chat-pet-art { display: grid; place-items: end center; height: 116px; width: 90px; filter: drop-shadow(0 5px 9px rgba(68, 56, 128, .16)); }
@@ -1680,7 +1681,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] [class*="_header"][data-cc
 @keyframes cc-pet-breathe { 50% { transform: translateY(-2px) rotate(1deg); } }
 @media (max-width: 560px), (max-height: 560px) {
 	[class*="_header"][data-cc-pet-header]:has(> [data-slot="conversation.session.header"]) { height: 138px !important; padding: 8px !important; }
-	[class*="_header"][data-cc-pet-header] ~ * [data-chat-flow] { padding-top: 122px !important; }
+	[data-phase="active"]:has([class*="_header"][data-cc-pet-header]) [class*="_scroll"] > [data-chat-flow]:not([data-step-process-content]),
+	[class*="_scroll"] > [data-chat-flow][data-cc-pet-flow]:not([data-step-process-content]) { padding-top: 124px !important; }
 	.cc-chat-pet-art { position: relative; height: 80px; width: 64px; }
 	.cc-chat-pet-art > img { height: 80px; width: 55px; }
 	.cc-chat-pet-art > .cc-mascot { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%) scale(.69); transform-origin: bottom center; }
@@ -4533,10 +4535,15 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 					panel = [...panel.children].find((child) => child.contains(anchor)) ?? null;
 				}
 				if (!panel) return;
-				const flow = findFlow(anchor);
+				let flow = findFlow(anchor);
 				header?.setAttribute("data-cc-pet-header", "");
+				flow?.setAttribute("data-cc-pet-flow", "");
 				let frame = 0;
 				const update = () => {
+					if (flow === null || !flow.isConnected) {
+						flow = findFlow(anchor);
+						flow?.setAttribute("data-cc-pet-flow", "");
+					}
 					const r = panel.getBoundingClientRect();
 					const next = { left: r.left + r.width / 2, top: r.top + 2 };
 					setPosition((prev) => prev?.left === next.left && prev?.top === next.top ? prev : next);
@@ -4565,6 +4572,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 				return () => {
 					observer.disconnect(); changes.disconnect(); cancelAnimationFrame(frame);
 					header?.removeAttribute("data-cc-pet-header");
+					flow?.removeAttribute("data-cc-pet-flow");
 					for (const message of flow?.querySelectorAll('[data-cc-pet-dimmed]') ?? []) message.removeAttribute("data-cc-pet-dimmed");
 					window.removeEventListener("resize", schedule);
 					document.removeEventListener("scroll", schedule, true);
