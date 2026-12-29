@@ -448,9 +448,29 @@ window.__ModuleLoader__.load({
 					.finally(() => { if (pendingBind === pending) endPending(); });
 			}, [byId, bindSession]);
 		}
+		let bootingActive = false;
+		const bootingListeners = new Set();
+		function setBooting(active) {
+			const next = Boolean(active);
+			if (next) document.documentElement.setAttribute("data-cc-booting", "");
+			else document.documentElement.removeAttribute("data-cc-booting");
+			if (bootingActive === next) return;
+			bootingActive = next;
+			for (const listener of bootingListeners) listener(next);
+		}
+		function useBooting() {
+			const [booting, setState] = useState(bootingActive);
+			useEffect(() => {
+				bootingListeners.add(setState);
+				setState(bootingActive);
+				return () => { bootingListeners.delete(setState); };
+			}, []);
+			return booting;
+		}
+		let heroGuideMountCount = 0;
 		function finishAutoReturn() {
 			autoReturnDone = true;
-			document.documentElement.removeAttribute("data-cc-booting");
+			setBooting(false);
 		}
 		const CARD_POLL_MS = 1000;
 		const BRAND_GLYPH = 30;
@@ -716,39 +736,203 @@ div:has(> [data-schedule-reminder-entry]), [data-slot="conversation.session.head
 @keyframes cc-badge-in { from { transform: scale(0); } }
 /* 新会话页：吉祥物和输入框之间留一道空隙，不贴着。display:block 让它不落在一行文字里，点空白处就不会在它旁边放出光标 */
 .cc-hero-mark { display: block; margin: -30px auto 0; user-select: none; }
-/* 吉祥物站在卡片外面、居中放大，卡片只装文字和按钮 */
+/* 新手引导卡：与 Glow 磨砂卡片/输入框统一圆角、光泽与层级，开屏期隐藏防止穿透闪动 */
+html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events: none !important; animation: none !important; }
 .cc-guide {
-	position: fixed; z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
-	color: var(--dsw-alias-label-primary, #15181f); font-size: 13.5px; line-height: 1.5;
-	animation: cc-guide-in .32s cubic-bezier(.2, .8, .2, 1);
+	position: fixed; z-index: 60; box-sizing: border-box;
+	color: var(--dsw-alias-label-primary, #141319); font-size: 13px; line-height: 1.5;
+	--cc-guide-accent: var(--cc-accent, #2F6BFF);
+	animation: cc-guide-in .24s cubic-bezier(.22, 1, .36, 1) both;
 }
-.cc-guide-mascot { flex: none; display: block; max-width: 100%; object-fit: contain; filter: drop-shadow(0 14px 18px rgba(31, 42, 89, .22)); }
 .cc-guide-body {
-	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: 13px 14px 12px; text-align: center;
-	border-radius: 20px; border: 1px solid rgba(47, 107, 255, .18);
-	background: linear-gradient(135deg, rgba(47, 107, 255, .07), rgba(20, 163, 168, .05)), rgba(255, 255, 255, .88);
-	backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
-	box-shadow: 0 18px 40px -24px rgba(31, 42, 89, .45), 0 1px 0 rgba(255, 255, 255, .85) inset;
+	width: 100%; max-height: 100%; overflow-y: auto; box-sizing: border-box;
+	display: flex; flex-direction: column; gap: 13px;
+	padding: 18px 20px 15px; text-align: left;
+	border-radius: 24px; corner-shape: round !important;
+	border: 1px solid color-mix(in srgb, var(--cc-guide-accent) 22%, rgba(255, 255, 255, .6));
+	background:
+		radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--cc-guide-accent) 11%, transparent), transparent 62%),
+		linear-gradient(145deg, rgba(47, 107, 255, .05), rgba(20, 163, 168, .04) 55%, rgba(224, 122, 46, .03)),
+		rgba(255, 255, 255, .86);
+	backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%);
+	box-shadow:
+		0 20px 48px -22px rgba(20, 30, 80, .34),
+		0 0 24px -12px color-mix(in srgb, var(--cc-guide-accent) 34%, transparent),
+		0 1px 0 rgba(255, 255, 255, .92) inset;
 }
-[data-ds-dark-theme] .cc-guide { color: #ecebf2; }
-[data-ds-dark-theme] .cc-guide-body { background: linear-gradient(135deg, rgba(47, 107, 255, .16), rgba(20, 163, 168, .10)), rgba(20, 19, 25, .90); border-color: rgba(129, 148, 255, .26); }
-.cc-guide-title { font-size: 14.5px; margin-bottom: 2px; }
-.cc-guide-title b { color: var(--cc-accent, #2F6BFF); }
-.cc-guide-say { margin: 0 0 6px; }
-.cc-guide-steps { display: table; margin: 0 auto 10px; padding-left: 18px; text-align: left; opacity: .82; font-size: 12.5px; }
-.cc-guide-checks { display: flex; flex-direction: column; gap: 4px; margin: 0 auto 8px; padding: 7px 10px; border-radius: 12px; background: rgba(47, 107, 255, .05); border: 1px solid rgba(47, 107, 255, .14); text-align: left; font-size: 12px; }
-[data-ds-dark-theme] .cc-guide-checks { background: rgba(129, 148, 255, .08); border-color: rgba(129, 148, 255, .2); }
-.cc-guide-check { display: flex; align-items: baseline; gap: 6px; line-height: 1.4; }
-.cc-guide-check-dot { flex: none; font-weight: 700; color: #d97706; }
-.cc-guide-check[data-ready] .cc-guide-check-dot { color: var(--cc-ok, #14a388); }
-.cc-guide-check-name { flex: none; font-weight: 600; }
-.cc-guide-check-hint { min-width: 0; opacity: .78; word-break: break-word; }
-.cc-guide-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.cc-guide-actions button { border: 1px solid rgba(47, 107, 255, .22); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; cursor: pointer; background: rgba(255, 255, 255, .6); color: inherit; }
-.cc-guide-actions .cc-guide-go { background: var(--cc-accent, #2F6BFF); border-color: transparent; color: #fff; }
-.cc-guide-actions .cc-guide-later { border-color: transparent; background: transparent; opacity: .7; }
-[data-ds-dark-theme] .cc-guide-actions button:not(.cc-guide-go) { background: rgba(255, 255, 255, .06); }
-@keyframes cc-guide-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+[data-ds-dark-theme] .cc-guide { color: #f0eff6; --cc-guide-accent: var(--cc-accent, #8194ff); }
+[data-ds-dark-theme] .cc-guide-body {
+	border-color: color-mix(in srgb, var(--cc-guide-accent) 34%, rgba(255, 255, 255, .10));
+	background:
+		radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--cc-guide-accent) 20%, transparent), transparent 62%),
+		linear-gradient(145deg, rgba(47, 107, 255, .13), rgba(20, 163, 168, .08) 55%, rgba(224, 122, 46, .06)),
+		rgba(20, 19, 25, .88);
+	box-shadow:
+		0 24px 56px -20px rgba(0, 0, 0, .72),
+		0 0 28px -10px color-mix(in srgb, var(--cc-guide-accent) 44%, transparent),
+		0 1px 0 rgba(244, 242, 248, .14) inset;
+}
+.cc-guide-head { display: flex; align-items: center; gap: 15px; min-width: 0; }
+.cc-guide-stage {
+	position: relative; flex: none; width: 72px; height: 72px;
+	display: grid; place-items: center; border-radius: 20px; corner-shape: round !important;
+	background:
+		radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--cc-guide-accent) 18%, rgba(255, 255, 255, .92)), color-mix(in srgb, var(--cc-guide-accent) 7%, rgba(255, 255, 255, .74)));
+	border: 1px solid color-mix(in srgb, var(--cc-guide-accent) 22%, rgba(255, 255, 255, .7));
+	box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--cc-guide-accent) 45%, transparent), 0 1px 0 rgba(255, 255, 255, .9) inset;
+}
+[data-ds-dark-theme] .cc-guide-stage {
+	background:
+		radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--cc-guide-accent) 30%, rgba(36, 35, 48, .9)), color-mix(in srgb, var(--cc-guide-accent) 12%, rgba(20, 19, 25, .82)));
+	border-color: color-mix(in srgb, var(--cc-guide-accent) 40%, rgba(255, 255, 255, .14));
+	box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .65), 0 1px 0 rgba(255, 255, 255, .16) inset;
+}
+.cc-guide-mascot {
+	display: block; width: 64px; height: 64px; object-fit: contain;
+	filter: drop-shadow(0 6px 10px rgba(31, 42, 89, .22));
+	user-select: none; pointer-events: none;
+}
+.cc-guide-glyph {
+	position: absolute; right: -5px; bottom: -5px;
+	display: inline-flex; padding: 2px; border-radius: 50%; corner-shape: round !important;
+	background: rgba(255, 255, 255, .94);
+	box-shadow: 0 4px 10px -4px rgba(20, 30, 80, .35);
+}
+[data-ds-dark-theme] .cc-guide-glyph { background: rgba(20, 19, 25, .96); box-shadow: 0 4px 12px -2px rgba(0, 0, 0, .75); }
+.cc-guide-glyph .cc-av { width: 22px; height: 22px; box-shadow: none; }
+.cc-guide-intro { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.cc-guide-kicker {
+	display: inline-flex; align-items: center; gap: 6px; width: fit-content;
+	padding: 2px 9px 2px 7px; border-radius: 999px; corner-shape: round !important;
+	font-size: 11px; font-weight: 600; letter-spacing: .02em;
+	color: var(--cc-guide-accent);
+	background: color-mix(in srgb, var(--cc-guide-accent) 12%, transparent);
+	border: 1px solid color-mix(in srgb, var(--cc-guide-accent) 20%, transparent);
+}
+.cc-guide-kicker-dot {
+	width: 6px; height: 6px; border-radius: 50%; flex: none;
+	background: var(--cc-guide-accent);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--cc-guide-accent) 24%, transparent);
+}
+.cc-guide-title {
+	margin: 2px 0 0; font-size: 16px; font-weight: 700; line-height: 1.3; letter-spacing: -.015em;
+	color: var(--dsw-alias-label-primary, #141319);
+}
+[data-ds-dark-theme] .cc-guide-title { color: #f5f4fa; }
+.cc-guide-say {
+	margin: 0; font-size: 13px; line-height: 1.5;
+	color: var(--dsw-alias-label-secondary, #525970);
+}
+[data-ds-dark-theme] .cc-guide-say { color: #b7bbd0; }
+.cc-guide-checks {
+	display: flex; flex-direction: column; gap: 6px;
+	padding: 9px 12px; border-radius: 14px; corner-shape: round !important;
+	background: color-mix(in srgb, var(--cc-guide-accent) 5%, rgba(247, 248, 252, .72));
+	border: 1px solid color-mix(in srgb, var(--cc-guide-accent) 14%, rgba(20, 30, 80, .06));
+}
+[data-ds-dark-theme] .cc-guide-checks {
+	background: rgba(255, 255, 255, .04);
+	border-color: rgba(129, 148, 255, .18);
+}
+.cc-guide-check {
+	display: flex; align-items: center; justify-content: space-between; gap: 10px;
+	min-height: 22px; font-size: 12.5px; line-height: 1.4;
+}
+.cc-guide-check-main { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.cc-guide-check-icon {
+	flex: none; width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center;
+	color: #d97706;
+}
+.cc-guide-check[data-ready] .cc-guide-check-icon { color: var(--cc-ok, #14a388); }
+.cc-guide-check-icon svg { width: 16px; height: 16px; display: block; }
+.cc-guide-check-name { font-weight: 600; color: inherit; white-space: nowrap; }
+.cc-guide-check-hint {
+	font-size: 11.5px; font-weight: 500; line-height: 1.3;
+	padding: 2px 8px; border-radius: 999px; corner-shape: round !important;
+	color: #b45309; background: rgba(245, 158, 11, .12);
+	border: 1px solid rgba(245, 158, 11, .22);
+	text-align: right; word-break: break-word;
+}
+.cc-guide-check[data-ready] .cc-guide-check-hint {
+	color: #0f8f79; background: rgba(20, 163, 136, .11);
+	border-color: rgba(20, 163, 136, .22); white-space: nowrap;
+}
+[data-ds-dark-theme] .cc-guide-check-hint { color: #fbbf24; background: rgba(245, 158, 11, .15); border-color: rgba(245, 158, 11, .28); }
+[data-ds-dark-theme] .cc-guide-check[data-ready] .cc-guide-check-hint { color: #4de0c5; background: rgba(20, 163, 136, .16); border-color: rgba(20, 163, 136, .30); }
+.cc-guide-steps {
+	list-style: none; margin: 0; padding: 0;
+	display: flex; flex-direction: column; gap: 7px;
+}
+.cc-guide-step {
+	display: flex; align-items: flex-start; gap: 9px;
+	font-size: 12.5px; line-height: 1.5;
+	color: var(--dsw-alias-label-secondary, #474e66);
+}
+[data-ds-dark-theme] .cc-guide-step { color: #c5c8dc; }
+.cc-guide-step-num {
+	flex: none; width: 18px; height: 18px; margin-top: 1px;
+	display: inline-grid; place-items: center; border-radius: 50%; corner-shape: round !important;
+	font-size: 11px; font-weight: 700;
+	color: var(--cc-guide-accent);
+	background: color-mix(in srgb, var(--cc-guide-accent) 12%, transparent);
+}
+.cc-guide-step-text { min-width: 0; flex: 1; }
+.cc-guide-actions {
+	display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+	padding-top: 12px;
+	border-top: 1px solid color-mix(in srgb, var(--cc-guide-accent) 12%, rgba(20, 30, 80, .07));
+}
+[data-ds-dark-theme] .cc-guide-actions { border-top-color: rgba(255, 255, 255, .09); }
+.cc-guide-actions-main { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.cc-guide-actions button {
+	display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+	border-radius: 999px; corner-shape: round !important;
+	padding: 6px 14px; min-height: 32px;
+	font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+	transition: background .16s ease, border-color .16s ease, transform .14s ease, box-shadow .18s ease, opacity .16s ease;
+}
+.cc-guide-actions button:active { transform: scale(.97); }
+.cc-guide-actions button:focus-visible { outline: 2px solid var(--cc-guide-accent); outline-offset: 2px; }
+.cc-guide-actions .cc-guide-later {
+	padding-left: 6px; padding-right: 8px;
+	border: 1px solid transparent; background: transparent;
+	font-weight: 500; color: var(--dsw-alias-label-tertiary, #7b8196);
+}
+.cc-guide-actions .cc-guide-later:hover { color: var(--dsw-alias-label-primary, #141319); background: rgba(20, 30, 80, .05); }
+[data-ds-dark-theme] .cc-guide-actions .cc-guide-later { color: #969bb2; }
+[data-ds-dark-theme] .cc-guide-actions .cc-guide-later:hover { color: #f0eff6; background: rgba(255, 255, 255, .07); }
+.cc-guide-actions .cc-guide-done {
+	border: 1px solid color-mix(in srgb, var(--cc-guide-accent) 22%, rgba(20, 30, 80, .10));
+	background: rgba(255, 255, 255, .72); color: inherit;
+}
+.cc-guide-actions .cc-guide-done:hover {
+	background: rgba(255, 255, 255, .96);
+	border-color: color-mix(in srgb, var(--cc-guide-accent) 36%, rgba(20, 30, 80, .14));
+}
+[data-ds-dark-theme] .cc-guide-actions .cc-guide-done {
+	background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); color: #ecebf4;
+}
+[data-ds-dark-theme] .cc-guide-actions .cc-guide-done:hover { background: rgba(255, 255, 255, .11); border-color: rgba(255, 255, 255, .22); }
+.cc-guide-actions .cc-guide-go {
+	border: 1px solid transparent; padding: 6px 16px;
+	background: linear-gradient(135deg, var(--cc-guide-accent), color-mix(in srgb, var(--cc-guide-accent) 82%, #1d4ed8));
+	color: #fff;
+	box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--cc-guide-accent) 85%, transparent), 0 1px 0 rgba(255, 255, 255, .28) inset;
+}
+.cc-guide-actions .cc-guide-go:hover {
+	transform: translateY(-1px);
+	box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--cc-guide-accent) 95%, transparent), 0 1px 0 rgba(255, 255, 255, .34) inset;
+}
+.cc-guide-actions .cc-guide-go svg { width: 14px; height: 14px; flex: none; }
+@media (max-width: 520px) {
+	.cc-guide-body { padding: 14px 14px 12px; gap: 11px; border-radius: 20px; }
+	.cc-guide-head { gap: 12px; align-items: flex-start; }
+	.cc-guide-stage { width: 58px; height: 58px; border-radius: 16px; }
+	.cc-guide-mascot { width: 52px; height: 52px; }
+	.cc-guide-check { flex-wrap: wrap; gap: 6px; }
+	.cc-guide-actions button { min-height: 36px; }
+}
+@keyframes cc-guide-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cc-guide { animation: none; } }
 /* 点页面空白处不显示闪动的光标（Edge 的「插入符浏览」F7 打开时，点哪儿都会放一个光标）；能输入的地方照常显示 */
 body { caret-color: transparent; }
@@ -1903,6 +2087,14 @@ html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attach
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) [data-message-attachments] button[data-variant] { border-color: #0000001a !important; box-shadow: none !important; }
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-av { background: #f5f6f7; border-color: #0000001a; box-shadow: none; color: #0f1115; }
 html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn:hover, html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-me-btn[aria-expanded="true"], html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-icon-btn:hover { background: #2631480f; border-color: transparent; box-shadow: none; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-body {
+	background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none;
+	border-color: #0000001a; box-shadow: 0 14px 36px -18px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .04);
+}
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-stage { background: #f6f7f9; border-color: #00000014; box-shadow: none; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-checks { background: #f9fafb; border-color: #00000012; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-actions .cc-guide-done { background: #fff; border-color: #0000001f; }
+html[data-cc-skin="classic"] body:not([data-ds-dark-theme]) .cc-guide-actions .cc-guide-done:hover { background: #f5f6f7; }
 /* 经典深色：dsh 原生深色，盖掉 Glow 深色的磨砂和光晕 */
 html[data-cc-skin="classic"] body[data-ds-dark-theme] {
 	--dsw-alias-bg-base: var(--dsw-static-neutral-bluish-950, rgb(21, 21, 23)) !important;
@@ -1922,6 +2114,13 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] ${USER_BUBBLE} { backgroun
 html[data-cc-skin="classic"] body[data-ds-dark-theme] ${RESPONSE_MD} > :not(hr) { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid rgba(255, 255, 255, .1); box-shadow: none; }
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-av { background: var(--dsw-static-neutral-bluish-800, rgb(53, 54, 56)); border-color: rgba(255, 255, 255, .12); box-shadow: none; color: var(--dsw-static-neutral-bluish-50, rgb(249, 250, 251)); }
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn[aria-expanded="true"], html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-icon-btn:hover { background: rgba(255, 255, 255, .08); border-color: transparent; box-shadow: none; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-body {
+	background: var(--dsw-static-neutral-bluish-875, rgb(35, 35, 36)); backdrop-filter: none; -webkit-backdrop-filter: none;
+	border-color: rgba(255, 255, 255, .12); box-shadow: 0 18px 44px -18px rgba(0, 0, 0, .65);
+}
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-stage { background: var(--dsw-static-neutral-bluish-850, rgb(44, 44, 46)); border-color: rgba(255, 255, 255, .10); box-shadow: none; }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-glyph { background: var(--dsw-static-neutral-bluish-875, rgb(35, 35, 36)); }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .10); }
 `;
 
 		/** Parse a summary timestamp (number or ISO string) into epoch ms, or NaN. */
@@ -2446,36 +2645,51 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 
 		function HeroMark({ useSessions, useSessionStatus, startMain, openSession }) {
 			usePendingTick();
+			const booting = useBooting();
+			const { settled: setupSettled } = useSetupStatusState();
 			const anchorRef = useRef(null);
-			const rect = useCardRect(anchorRef, false);
 			const [allowFallback, setAllowFallback] = useState(false);
 			const byId = typeof useSessions === "function" ? useSessions((s) => s.byId) : null;
 			const routerId = byId == null ? null : pickRouterId(byId);
-			// 新开的模块会话或首次打开尚未建主会话时，引导卡挂到首页输入框上方（无输入框时延迟兜底，绝不首帧画到假位置再闪跳）
+			// 新开的模块会话或首次打开尚未建主会话时，引导卡挂到首页输入框上方（等开屏结束、检查就绪且输入框坐标稳定后再入场）
 			const guideName = pendingBind?.kind === "module" && guideVisible(pendingBind.name)
 				? pendingBind.name
 				: guideVisible(MAIN_TITLE) && (pendingBind?.kind === "main" || routerId === null)
 					? MAIN_TITLE
 					: null;
+			const rect = useCardRect(anchorRef, guideName !== null);
 			useEffect(() => {
-				if (guideName === null || rect !== null) {
+				heroGuideMountCount += 1;
+				notifyPending();
+				return () => {
+					heroGuideMountCount = Math.max(0, heroGuideMountCount - 1);
+					notifyPending();
+				};
+			}, []);
+			useEffect(() => {
+				if (booting || !setupSettled || guideName === null || rect !== null) {
 					setAllowFallback(false);
 					return void 0;
 				}
 				const timer = setTimeout(() => {
 					if (document.querySelector("[data-composer-card]") === null) setAllowFallback(true);
-				}, 320);
+				}, 400);
 				return () => clearTimeout(timer);
-			}, [guideName, rect]);
-			if (guideName === null) return h(ConversationPet, { useSessions, useSessionStatus, openSession });
+			}, [booting, setupSettled, guideName, rect]);
 			const effectiveRect = rect ?? (allowFallback ? (() => {
 				const sidebarW = window.innerWidth >= 768 ? 280 : 0;
 				const paneW = Math.max(260, window.innerWidth - sidebarW);
-				const width = Math.min(440, paneW - 24);
+				const width = Math.min(520, paneW - 24);
 				const left = Math.round(sidebarW + (paneW - width) / 2);
 				const top = Math.round(window.innerHeight * 0.72);
 				return { card: null, left, top, bottom: top, width, gutter: 0 };
 			})() : null);
+			const rectReady = useStableRect(effectiveRect, !booting && setupSettled && guideName !== null);
+			// 开屏或首次 setup-status 返回前保持静默占位，不先画星铃再闪切引导卡
+			if (booting || !setupSettled) {
+				return h("span", { ref: anchorRef, className: "cc-dock-anchor", "aria-hidden": true });
+			}
+			if (guideName === null) return h(ConversationPet, { useSessions, useSessionStatus, openSession });
 			const onFill = guideName === MAIN_TITLE && (pendingBind?.kind !== "main" || rect === null) && typeof startMain === "function"
 				? async (prompt) => {
 					await startMain(byId, prompt);
@@ -2496,7 +2710,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				: null;
 			return h(Fragment, null,
 				h("span", { ref: anchorRef, className: "cc-dock-anchor", "aria-hidden": true }),
-				effectiveRect !== null ? ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onFill }), document.body) : null);
+				rectReady && effectiveRect !== null ? ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onFill }), document.body) : null);
 		}
 
 		// ---- 侧栏「Pod + 模块」与会话头部 ----
@@ -4498,6 +4712,39 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			return rect;
 		}
 
+		/** 等输入框坐标连续两帧不再漂移再放行引导卡首次入场，入场后平滑跟随、不再回藏。 */
+		function useStableRect(rect, active) {
+			const [ready, setReady] = useState(false);
+			const hasRect = rect !== null;
+			const key = rect == null ? "" : `${Math.round(rect.left)}:${Math.round(rect.top)}:${Math.round(rect.width)}`;
+			useEffect(() => {
+				if (!active) {
+					setReady(false);
+					return void 0;
+				}
+				if (ready || key === "") return void 0;
+				let cancelled = false;
+				let frame1 = 0;
+				let frame2 = 0;
+				frame1 = requestAnimationFrame(() => {
+					frame2 = requestAnimationFrame(() => {
+						if (!cancelled) setReady(true);
+					});
+				});
+				return () => {
+					cancelled = true;
+					cancelAnimationFrame(frame1);
+					cancelAnimationFrame(frame2);
+				};
+			}, [active, key, ready]);
+			useEffect(() => {
+				if (!active || !hasRect || ready) return void 0;
+				const timer = setTimeout(() => setReady(true), 280);
+				return () => clearTimeout(timer);
+			}, [active, hasRect, ready]);
+			return active && ready && hasRect;
+		}
+
 		// ---- 工作流成员显示名 ----
 		// workflow-ptc 给子会话的 label 固定是「<工作流名> child <序号>」；脚本里起的成员名（如「文件体检」）
 		// 只在父会话的 tool-workflow/agent-start 事件里。注册一个不渲染的 Conversation Definition，只记 childId → 成员名。
@@ -5269,7 +5516,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					// 等主会话的对话流画出来再撤开屏，免得中间又露出空白页
 					setTimeout(finishAutoReturn, BOOT_SETTLE_MS);
 				} else finishAutoReturn();
-			}, [sessionId, byId, openRouter]);
+			}, [sessionId, byId, openRouter, archivedReady]);
 		}
 
 		/** 当前会话是哪个内置模块（新开还没发消息的空白会话按等认领的模块算），不是就 null。 */
@@ -5356,7 +5603,6 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			return true;
 		}
 
-		const GUIDE_MASCOT_PX = 120;
 		// 「以后再说」只在这次打开页面期间收起，下次进来还会出现
 		const guideSnoozed = new Set();
 		// 站点存储被浏览器禁用时读 window.localStorage 本身就会抛错
@@ -5387,34 +5633,66 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				// 隐私模式忽略
 			}
 		}
-		const setupStatusStore = { value: null, listeners: new Set() };
+		const setupStatusStore = { value: null, settled: false, listeners: new Set() };
+		function emitSetupStatus() {
+			const snap = { value: setupStatusStore.value, settled: setupStatusStore.settled };
+			for (const fn of setupStatusStore.listeners) fn(snap);
+		}
 		async function loadSetupStatus() {
+			const fallbackTimer = setTimeout(() => {
+				if (!setupStatusStore.settled) {
+					setupStatusStore.settled = true;
+					emitSetupStatus();
+				}
+			}, 800);
 			try {
 				const res = await fetch(POD_SETUP_STATUS_ROUTE, { credentials: "same-origin", headers: { Accept: "application/json" } });
 				if (!res.ok) return null;
 				const data = await res.json();
 				setupStatusStore.value = data && typeof data === "object" ? data : null;
 				applyOnboardingResetEpoch(setupStatusStore.value?.onboardingResetEpoch);
-				for (const fn of setupStatusStore.listeners) fn(setupStatusStore.value);
 				return setupStatusStore.value;
 			} catch {
 				return null;
+			} finally {
+				clearTimeout(fallbackTimer);
+				setupStatusStore.settled = true;
+				emitSetupStatus();
 			}
 		}
-		function useSetupStatus() {
-			const [status, setStatus] = useState(setupStatusStore.value);
+		function useSetupStatusState() {
+			const [snap, setSnap] = useState(() => ({ value: setupStatusStore.value, settled: setupStatusStore.settled }));
 			useEffect(() => {
-				setupStatusStore.listeners.add(setStatus);
-				if (setupStatusStore.value !== null) setStatus(setupStatusStore.value);
-				return () => { setupStatusStore.listeners.delete(setStatus); };
+				setupStatusStore.listeners.add(setSnap);
+				setSnap({ value: setupStatusStore.value, settled: setupStatusStore.settled });
+				return () => { setupStatusStore.listeners.delete(setSnap); };
 			}, []);
-			return status;
+			return snap;
+		}
+		function GuideCheckIcon({ ready }) {
+			return h("svg", { viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
+				ready
+					? h(Fragment, null,
+						h("circle", { cx: 8, cy: 8, r: 6.5, fill: "currentColor", fillOpacity: 0.14, stroke: "currentColor", strokeWidth: 1.4 }),
+						h("path", { d: "M5.2 8.2l1.9 1.9 3.7-3.9", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round" }))
+					: h(Fragment, null,
+						h("circle", { cx: 8, cy: 8, r: 6.5, fill: "currentColor", fillOpacity: 0.12, stroke: "currentColor", strokeWidth: 1.4 }),
+						h("path", { d: "M8 4.9v3.6", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" }),
+						h("circle", { cx: 8, cy: 11.1, r: 0.85, fill: "currentColor" })));
+		}
+		function GuideSparkIcon() {
+			return h("svg", { viewBox: "0 0 16 16", fill: "none", "aria-hidden": true },
+				h("path", {
+					d: "M8 1.8l1.45 3.65L13.1 6.9 9.45 8.35 8 12l-1.45-3.65L2.9 6.9l3.65-1.45L8 1.8z",
+					fill: "currentColor"
+				}),
+				h("circle", { cx: 12.8, cy: 12.4, r: 1.1, fill: "currentColor", fillOpacity: 0.85 }));
 		}
 		const guideVisible = (name) => onboardingFor(name) !== null && !guideSnoozed.has(name) && !onboardingDone(guideStorage(), name);
 		function GuideCard({ name, rect, onFill, inputActions }) {
 			const [, bump] = useState(0);
 			const filling = useRef(false);
-			const setupStatus = useSetupStatus();
+			const { value: setupStatus } = useSetupStatusState();
 			const guide = onboardingFor(name);
 			if (!guideVisible(name)) return null;
 			const checks = setupChecklistFor(name, setupStatus);
@@ -5427,43 +5705,60 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				markOnboardingDone(guideStorage(), name);
 				snooze();
 			};
-			const mascotPx = checks.length > 0 ? 92 : GUIDE_MASCOT_PX;
-			const width = Math.min(rect.width, 440);
+			const isMain = name === MAIN_TITLE;
+			const accent = isMain ? null : MODULE_LOOKS[name]?.color ?? null;
+			const width = Math.round(Math.min(rect.width, 520));
 			const left = Math.round(rect.left + Math.max(0, (rect.width - width) / 2));
-			// 矮窗口里先收起吉祥物，再让正文滚动，不把卡片顶出屏幕
-			const room = Math.max(rect.top - 18, 120);
-			const showMascot = room >= mascotPx + 220;
-			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style: { left, bottom: window.innerHeight - rect.top + 10, width, maxHeight: room } },
-				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: mascotPx, draggable: false }),
+			const bottom = Math.round(window.innerHeight - rect.top + 14);
+			const room = Math.max(Math.round(rect.top - 22), 160);
+			const style = accent === null
+				? { left, bottom, width, maxHeight: room }
+				: { left, bottom, width, maxHeight: room, "--cc-guide-accent": accent };
+			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style },
 				h("div", { className: "cc-guide-body" },
-					h("div", { className: "cc-guide-title" }, h("b", null, name), ` · 新手引导：${guide.title}`),
-					h("p", { className: "cc-guide-say" }, guide.say),
+					h("div", { className: "cc-guide-head" },
+						h("div", { className: "cc-guide-stage" },
+							h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", width: 64, height: 64, draggable: false }),
+							h("span", { className: "cc-guide-glyph", "aria-hidden": true },
+								h(SessionAvatar, { id: name, isRouter: isMain, running: false }))),
+						h("div", { className: "cc-guide-intro" },
+							h("div", { className: "cc-guide-kicker" },
+								h("span", { className: "cc-guide-kicker-dot", "aria-hidden": true }),
+								`${name} · ${isMain ? "新手引导" : "模块引导"}`),
+							h("h3", { className: "cc-guide-title" }, guide.title),
+							h("p", { className: "cc-guide-say" }, guide.say))),
 					checks.length > 0 && h("div", { className: "cc-guide-checks", "aria-label": "环境与前置插件检查" },
 						checks.map((item) => h("div", { key: item.id, className: "cc-guide-check", "data-ready": item.ready || undefined },
-							h("span", { className: "cc-guide-check-dot", "aria-hidden": true }, item.ready ? "✓" : "○"),
-							h("span", { className: "cc-guide-check-name" }, item.label),
+							h("span", { className: "cc-guide-check-main" },
+								h("span", { className: "cc-guide-check-icon" }, h(GuideCheckIcon, { ready: item.ready })),
+								h("span", { className: "cc-guide-check-name" }, item.label)),
 							h("span", { className: "cc-guide-check-hint" }, item.hint)))),
-					h("ol", { className: "cc-guide-steps" }, guide.steps.map((step, index) => h("li", { key: index }, step))),
+					h("ol", { className: "cc-guide-steps" }, guide.steps.map((step, index) => h("li", { key: index, className: "cc-guide-step" },
+						h("span", { className: "cc-guide-step-num", "aria-hidden": true }, index + 1),
+						h("span", { className: "cc-guide-step-text" }, step)))),
 					h("div", { className: "cc-guide-actions" },
-						h("button", { type: "button", className: "cc-guide-go", onClick: () => {
-							if (filling.current) return;
-							filling.current = true;
-							Promise.resolve()
-								.then(() => (typeof onFill === "function" ? onFill(guide.prompt) : fillComposer(rect.card, guide.prompt, inputActions)))
-								.then((filled) => {
-									filling.current = false;
-									if (filled) snooze();
-								})
-								.catch(() => { filling.current = false; });
-						} }, "带我设置"),
-						h("button", { type: "button", className: "cc-guide-done", onClick: finish }, "已完成"),
-						h("button", { type: "button", className: "cc-guide-later", onClick: snooze }, "以后再说"))));
+						h("button", { type: "button", className: "cc-guide-later", onClick: snooze }, "以后再说"),
+						h("div", { className: "cc-guide-actions-main" },
+							h("button", { type: "button", className: "cc-guide-done", onClick: finish }, "已完成"),
+							h("button", { type: "button", className: "cc-guide-go", onClick: () => {
+								if (filling.current) return;
+								filling.current = true;
+								Promise.resolve()
+									.then(() => (typeof onFill === "function" ? onFill(guide.prompt) : fillComposer(rect.card, guide.prompt, inputActions)))
+									.then((filled) => {
+										filling.current = false;
+										if (filled) snooze();
+									})
+									.catch(() => { filling.current = false; });
+							} }, h(GuideSparkIcon), "带我设置")))));
 		}
 
 		function DockOverlay({ sessionId, useSessions, useSessionStatus, inputActions, openWorker, stopWorker, refreshCatalog, openRouter }) {
 			const anchorRef = useRef(null);
 			useAttachmentKeeper(sessionId, anchorRef);
 			usePendingTick();
+			const booting = useBooting();
+			const { settled: setupSettled } = useSetupStatusState();
 			const hasSessions = typeof useSessions === "function";
 			const origin = hasSessions ? useSessions((s) => s.byId?.[sessionId]?.origin) : void 0;
 			const catalog = hasSessions ? useSessions((s) => s.projectionsBySession?.[sessionId]?.values?.subagentCatalog) : void 0;
@@ -5480,7 +5775,13 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const muse = useMemo(() => showMuse ? museAll : [], [museAll, showMuse]);
 			const items = useBubbles(catalog, byId, statuses, gemini, muse);
 			useMemberLabelsVersion();
-			const rect = useCardRect(anchorRef, items.length > 0);
+			const summary = sessionId == null ? null : byId?.[sessionId];
+			const guideName = guideModuleOf(sessionId, byId);
+			// 空白欢迎页由 HeroMark 独占引导卡；只有非空白会话或无 HeroMark 时由 DockOverlay 渲染，避免双卡重叠闪动
+			const dockOwnsGuide = origin !== "subagent" && guideName !== null && guideVisible(guideName) && items.length === 0
+				&& (heroGuideMountCount === 0 || (summary != null && summary.blank !== true));
+			const rect = useCardRect(anchorRef, items.length > 0 || dockOwnsGuide);
+			const dockGuideReady = useStableRect(rect, !booting && setupSettled && dockOwnsGuide);
 			const now = useNow(items.some((item) => item.phase === "run"));
 			useAutoReturn(origin === "subagent" ? void 0 : sessionId, byId, openRouter);
 			const bubbleEls = useRef(new Map());
@@ -5531,9 +5832,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const bubblesLeft = rect.left + 6;
 			// 宠物已移到顶部；Worker 气泡在输入框上方原地淡入淡出。
 			const home = null;
-			const guideName = guideModuleOf(sessionId, byId);
 			const overlay = h(Fragment, null,
-				guideName !== null && items.length === 0 ? h(GuideCard, { key: guideName, name: guideName, rect, inputActions }) : null,
+				dockGuideReady ? h(GuideCard, { key: guideName, name: guideName, rect, inputActions }) : null,
 				h("div", { className: "cc-bubbles", "aria-live": "polite", style: { left: bubblesLeft, bottom: aboveCard - 2, maxWidth: Math.max(160, rect.left + rect.width - bubblesLeft - 8), "--cc-wk": wkColor } },
 					items.map((item) => h(Bubble, { key: item.id, sessionId, item, live: item.kind === "muse" ? muse.find((task) => task.id === item.taskId) ?? null : item.external ? gemini.find((task) => task.cwd === item.cwd && (task.turns ?? 1) === item.turns) ?? null : null, now, home, openWorker, stopWorker, registerEl }))));
 			return h(Fragment, null, anchor, ReactDOM.createPortal(overlay, document.body));
@@ -5717,9 +6017,11 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					const snapshot = list.getSnapshot();
 					const ids = snapshot?.archivedSessionIds;
 					if (!Array.isArray(ids)) return;
+					const firstReady = !archivedReady;
 					archivedSessions = new Set(ids);
 					pinnedSessions = new Set(snapshot.pinnedSessionIds ?? []);
 					archivedReady = true;
+					if (firstReady) notifyPending();
 				};
 				sync();
 				return list.subscribe(sync);
@@ -5729,19 +6031,19 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 					autoReturnDone = true;
 					return () => {};
 				}
-				document.documentElement.setAttribute("data-cc-booting", "");
+				setBooting(true);
 				const acted = () => {
 					userActed = true;
-					document.documentElement.removeAttribute("data-cc-booting");
+					setBooting(false);
 				};
 				document.addEventListener("pointerdown", acted, { capture: true, once: true });
 				document.addEventListener("keydown", acted, { capture: true, once: true });
-				const timeout = setTimeout(() => document.documentElement.removeAttribute("data-cc-booting"), BOOT_TIMEOUT_MS);
+				const timeout = setTimeout(() => setBooting(false), BOOT_TIMEOUT_MS);
 				return () => {
 					clearTimeout(timeout);
 					document.removeEventListener("pointerdown", acted, { capture: true });
 					document.removeEventListener("keydown", acted, { capture: true });
-					document.documentElement.removeAttribute("data-cc-booting");
+					setBooting(false);
 				};
 			}, "pod-ui: boot splash");
 			ctx.uiConversation.events.register(workflowMemberLabelDefinition);

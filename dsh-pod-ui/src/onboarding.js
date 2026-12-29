@@ -23,17 +23,17 @@ export const POD_ONBOARDING = Object.freeze({
 	Pod: Object.freeze({
 		portrait: "xingling-wave",
 		title: "欢迎来到 DSH Pods",
-		say: "嗨，我是星铃！记忆系统、每日账本和回复风格都已备好～",
+		say: "嗨，我是星铃！记忆库、每日账本和回复风格都已备好，带你一分钟完成初始化。",
 		steps: Object.freeze([
-			"记忆库与每日账本自动落盘，跨会话不丢上下文",
-			"点「带我设置」，认识你并记下今天第一条账本"
+			"记忆库与每日账本自动落盘，跨会话持续记住你的偏好",
+			"点「带我设置」，告诉我称呼与风格，记下今天第一条账本"
 		]),
 		prompt: "嗨星铃，帮我完成 DSH Pods 首次初始化：1）先用你轻快的口语短气泡风格打个招呼；2）检查 ~/work/memory/INDEX.md、~/work/memory/user.md 和 ~/work/.agent-log/ 是否就绪，如果缺了就按准则补齐，并帮我记下今天的第一条初始化账本；3）问我怎么称呼、所在时区以及回复风格偏好，等我回答后写进 ~/work/memory/user.md；4）顺便用 email_health 检查邮件插件（dsh-email）是否已就绪，没装就告诉我怎么装。"
 	}),
 	Inbox: Object.freeze({
 		portrait: "xingling-wave",
 		title: "连接邮箱",
-		say: "嗨，我是 Inbox！先把前置邮件插件和邮箱连上，我才能帮你看新邮件、整理待办、起草回复～",
+		say: "嗨，我是 Inbox！先把前置邮件插件和邮箱连上，我才能帮你看新邮件、整理待办、起草回复。",
 		steps: Object.freeze([
 			"先确认已安装前置邮件插件：dsh plugin add dsh-email",
 			"在 dsh 设置的邮件页里添加账号，授权码只填在设置页",
@@ -44,18 +44,18 @@ export const POD_ONBOARDING = Object.freeze({
 	Todo: Object.freeze({
 		portrait: "xingling-thumbs-up",
 		title: "记下第一条待办",
-		say: "我是 Todo，你的待办都记在 todo.md 里，到点我会提醒你～",
+		say: "我是 Todo，你的待办都记在 todo.md 里，到点我会提醒你。",
 		steps: Object.freeze([
 			"直接说「明天 10 点交周报」，我就记下",
 			"说「看看待办」随时查看、完成、改期",
-			"来点「带我设置」，我们先记一条试试"
+			"点「带我设置」，我们先记一条试试"
 		]),
 		prompt: "帮我初始化 Todo：没有 todo.md 就按你的准则建一份，然后用三句话告诉我怎么加待办、怎么设提醒，再帮我加一条试试：「明天上午 10 点 熟悉一下 DSH Pods」。"
 	}),
 	Ops: Object.freeze({
 		portrait: "xingling-ponder",
 		title: "做一次体检",
-		say: "我是 Ops，管这台机器的健康：磁盘、内存、服务，有异常我先说～",
+		say: "我是 Ops，管这台机器的健康：磁盘、内存、服务，有异常我先说。",
 		steps: Object.freeze([
 			"我默认只读，改系统的事只出操作单",
 			"先做一次体检，认识一下这台机器",
@@ -66,7 +66,7 @@ export const POD_ONBOARDING = Object.freeze({
 	Surf: Object.freeze({
 		portrait: "xingling-laptop",
 		title: "装好 Pod 浏览器",
-		say: "我是 Surf，用一台专属的 Chromium 帮你打开网页、找信息、填表～先把浏览器装好吧！",
+		say: "我是 Surf，用一台专属的 Chromium 帮你打开网页、找信息、填表，先把浏览器装好吧。",
 		steps: Object.freeze([
 			"浏览器跑在容器里，经 Playwright MCP 交给我",
 			"需要 root 的安装步骤我只出操作单，你来执行",
@@ -77,7 +77,7 @@ export const POD_ONBOARDING = Object.freeze({
 	Radar: Object.freeze({
 		portrait: "xingling-cheer",
 		title: "配置 AI HOT",
-		say: "我是 Radar，盯着 AI 圈的新闻和热点。我的消息源是 AI HOT 的 MCP 工具，先把它接上～",
+		say: "我是 Radar，盯着 AI 圈的新闻和热点。我的消息源是 AI HOT 的 MCP 工具，先把它接上。",
 		steps: Object.freeze([
 			"在 dsh 设置里添加名为 aihot 的 MCP 服务器（aihot.news）",
 			"工具名以 mcp__aihot__ 开头就说明接好了",
@@ -103,19 +103,19 @@ export function setupChecklistFor(name, status) {
 				id: "memory",
 				label: "记忆与回复风格",
 				ready: memoryAndStyle,
-				hint: memoryAndStyle ? "已自动就绪" : "待初始化"
+				hint: memoryAndStyle ? "已就绪" : "待初始化"
 			},
 			{
 				id: "email",
-				label: "dsh-email",
+				label: "邮件插件 dsh-email",
 				ready: emailInstalled,
-				hint: emailInstalled ? "已安装" : "Inbox 必需：dsh plugin add dsh-email"
+				hint: emailInstalled ? "已安装" : "Inbox 必需 · dsh plugin add dsh-email"
 			},
 			{
 				id: "authGate",
-				label: "dsh-auth-gate",
+				label: "登录门 dsh-auth-gate",
 				ready: gateInstalled,
-				hint: gateInstalled ? "已启用" : "公网推荐：dsh plugin add dsh-auth-gate@0.23.1"
+				hint: gateInstalled ? "已启用" : "公网推荐 · dsh plugin add dsh-auth-gate@0.23.1"
 			}
 		];
 	}
@@ -125,7 +125,7 @@ export function setupChecklistFor(name, status) {
 				id: "email",
 				label: "前置插件 dsh-email",
 				ready: emailInstalled,
-				hint: emailInstalled ? "已安装，前往设置 → 邮件添加账号" : "未安装：dsh plugin add dsh-email"
+				hint: emailInstalled ? "已安装，前往设置 → 邮件添加账号" : "未安装 · dsh plugin add dsh-email"
 			}
 		];
 	}
