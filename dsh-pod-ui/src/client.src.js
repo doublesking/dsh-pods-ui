@@ -2410,23 +2410,34 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			usePendingTick();
 			const anchorRef = useRef(null);
 			const rect = useCardRect(anchorRef, false);
+			const [allowFallback, setAllowFallback] = useState(false);
 			const byId = typeof useSessions === "function" ? useSessions((s) => s.byId) : null;
 			const routerId = byId == null ? null : pickRouterId(byId);
-			// 新开的模块会话或首次打开尚未建主会话时，引导卡挂到首页输入框上方（无输入框时在主区域居中兜底）
+			// 新开的模块会话或首次打开尚未建主会话时，引导卡挂到首页输入框上方（无输入框时延迟兜底，绝不首帧画到假位置再闪跳）
 			const guideName = pendingBind?.kind === "module" && guideVisible(pendingBind.name)
 				? pendingBind.name
 				: guideVisible(MAIN_TITLE) && (pendingBind?.kind === "main" || routerId === null)
 					? MAIN_TITLE
 					: null;
+			useEffect(() => {
+				if (guideName === null || rect !== null) {
+					setAllowFallback(false);
+					return void 0;
+				}
+				const timer = setTimeout(() => {
+					if (document.querySelector("[data-composer-card]") === null) setAllowFallback(true);
+				}, 320);
+				return () => clearTimeout(timer);
+			}, [guideName, rect]);
 			if (guideName === null) return h(ConversationPet, { useSessions, useSessionStatus, openSession });
-			const effectiveRect = rect ?? (() => {
+			const effectiveRect = rect ?? (allowFallback ? (() => {
 				const sidebarW = window.innerWidth >= 768 ? 280 : 0;
 				const paneW = Math.max(260, window.innerWidth - sidebarW);
 				const width = Math.min(440, paneW - 24);
 				const left = Math.round(sidebarW + (paneW - width) / 2);
-				const top = Math.round(window.innerHeight * 0.84);
+				const top = Math.round(window.innerHeight * 0.72);
 				return { card: null, left, top, bottom: top, width, gutter: 0 };
-			})();
+			})() : null);
 			const onFill = guideName === MAIN_TITLE && (pendingBind?.kind !== "main" || rect === null) && typeof startMain === "function"
 				? async (prompt) => {
 					await startMain(byId, prompt);
@@ -2447,7 +2458,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				: null;
 			return h(Fragment, null,
 				h("span", { ref: anchorRef, className: "cc-dock-anchor", "aria-hidden": true }),
-				ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onFill }), document.body));
+				effectiveRect !== null ? ReactDOM.createPortal(h(GuideCard, { key: guideName, name: guideName, rect: effectiveRect, onFill }), document.body) : null);
 		}
 
 		// ---- 侧栏「Pod + 模块」与会话头部 ----
@@ -4410,7 +4421,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 		 */
 		function useCardRect(anchorRef, tracking) {
 			const [rect, setRect] = useState(null);
-			useEffect(() => {
+			useLayoutEffect(() => {
 				let card = findCard(anchorRef.current);
 				const update = () => {
 					if (card === null || !card.isConnected) card = findCard(anchorRef.current);
@@ -4419,6 +4430,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 						return;
 					}
 					const r = card.getBoundingClientRect();
+					// 输入框刚挂载尚未完成布局时宽高或 top 可能为 0，跳过该帧避免引导卡闪跳
+					if (r.width < 120 || r.height < 24 || r.top <= 0) return;
 					// 输入框根节点撑满对话列，用它算卡片左侧还有多少空白
 					const column = card.parentElement?.getBoundingClientRect() ?? r;
 					const next = { card, left: r.left, top: r.top, bottom: r.bottom, width: r.width, gutter: r.left - column.left };
@@ -5316,6 +5329,26 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				return null;
 			}
 		};
+		const ONBOARDING_RESET_EPOCH_KEY = "pod-ui:onboarded-reset-epoch";
+		function applyOnboardingResetEpoch(epoch) {
+			if (typeof epoch !== "string" || epoch === "") return;
+			const storage = guideStorage();
+			if (storage == null) return;
+			try {
+				if (storage.getItem(ONBOARDING_RESET_EPOCH_KEY) === epoch) return;
+				const removeKeys = [];
+				for (let i = 0; i < storage.length; i += 1) {
+					const k = storage.key(i);
+					if (typeof k === "string" && k.startsWith(ONBOARDING_KEY_PREFIX)) removeKeys.push(k);
+				}
+				for (const k of removeKeys) storage.removeItem(k);
+				storage.setItem(ONBOARDING_RESET_EPOCH_KEY, epoch);
+				guideSnoozed.clear();
+				notifyPending();
+			} catch {
+				// 隐私模式忽略
+			}
+		}
 		const setupStatusStore = { value: null, listeners: new Set() };
 		async function loadSetupStatus() {
 			try {
@@ -5323,6 +5356,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 				if (!res.ok) return null;
 				const data = await res.json();
 				setupStatusStore.value = data && typeof data === "object" ? data : null;
+				applyOnboardingResetEpoch(setupStatusStore.value?.onboardingResetEpoch);
 				for (const fn of setupStatusStore.listeners) fn(setupStatusStore.value);
 				return setupStatusStore.value;
 			} catch {
@@ -5346,18 +5380,22 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 			const guide = onboardingFor(name);
 			if (!guideVisible(name)) return null;
 			const checks = setupChecklistFor(name, setupStatus);
-			const finish = () => {
-				markOnboardingDone(guideStorage(), name);
+			const snooze = () => {
 				guideSnoozed.add(name);
 				bump((n) => n + 1);
 				notifyPending();
 			};
+			const finish = () => {
+				markOnboardingDone(guideStorage(), name);
+				snooze();
+			};
 			const mascotPx = checks.length > 0 ? 92 : GUIDE_MASCOT_PX;
 			const width = Math.min(rect.width, 440);
+			const left = Math.round(rect.left + Math.max(0, (rect.width - width) / 2));
 			// 矮窗口里先收起吉祥物，再让正文滚动，不把卡片顶出屏幕
 			const room = Math.max(rect.top - 18, 120);
 			const showMascot = room >= mascotPx + 220;
-			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style: { left: rect.left, bottom: window.innerHeight - rect.top + 10, width, maxHeight: room } },
+			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style: { left, bottom: window.innerHeight - rect.top + 10, width, maxHeight: room } },
 				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: mascotPx, draggable: false }),
 				h("div", { className: "cc-guide-body" },
 					h("div", { className: "cc-guide-title" }, h("b", null, name), ` · 新手引导：${guide.title}`),
@@ -5376,16 +5414,12 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-me-btn:hover, html[dat
 								.then(() => (typeof onFill === "function" ? onFill(guide.prompt) : fillComposer(rect.card, guide.prompt, inputActions)))
 								.then((filled) => {
 									filling.current = false;
-									if (filled) finish();
+									if (filled) snooze();
 								})
 								.catch(() => { filling.current = false; });
 						} }, "带我设置"),
 						h("button", { type: "button", className: "cc-guide-done", onClick: finish }, "已完成"),
-						h("button", { type: "button", className: "cc-guide-later", onClick: () => {
-							guideSnoozed.add(name);
-							bump((n) => n + 1);
-							notifyPending();
-						} }, "以后再说"))));
+						h("button", { type: "button", className: "cc-guide-later", onClick: snooze }, "以后再说"))));
 		}
 
 		function DockOverlay({ sessionId, useSessions, useSessionStatus, inputActions, openWorker, stopWorker, refreshCatalog, openRouter }) {

@@ -167,11 +167,25 @@ export function inspectSetupStatus({ workDir, dshHome, profileDir, modules = [] 
 	});
 	const modulesReady = seededModules.length > 0 && seededModules.every((m) => existsSync(path.join(m.dir, "AGENTS.md")));
 
+	let onboardingResetEpoch = null;
+	if (typeof workDir === "string") {
+		const resetPath = path.join(workDir, ".pod-onboarding-reset");
+		if (existsSync(resetPath)) {
+			try {
+				const raw = readFileSync(resetPath, "utf8").trim();
+				if (raw !== "") onboardingResetEpoch = raw;
+			} catch {
+				onboardingResetEpoch = null;
+			}
+		}
+	}
+
 	return {
 		memoryReady,
 		ledgerReady,
 		rulesReady,
 		modulesReady,
+		onboardingResetEpoch,
 		plugins: {
 			email: {
 				name: "dsh-email",
