@@ -27,6 +27,7 @@ export const POD_SECRETS_REVOKE_ROUTE = "/api/dsh-pod-ui/secrets/revoke";
 export const POD_SECRETS_REQUEST_ROUTE = "/api/dsh-pod-ui/secrets/request";
 export const POD_SECRETS_DISMISS_ROUTE = "/api/dsh-pod-ui/secrets/dismiss";
 export const POD_SECRETS_HTTP_ROUTE = "/api/dsh-pod-ui/secrets/http";
+export const POD_MODULE_TASKS_ROUTE = "/api/dsh-pod-ui/module-tasks";
 export const POD_MODULE_NAME_MAX = 6;
 export const POD_MODULE_LIMIT = 12;
 export const POD_FALLBACK_HOME = "/home/dsh";

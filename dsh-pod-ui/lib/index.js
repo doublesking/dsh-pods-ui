@@ -24,6 +24,7 @@ import {
 	POD_MEMORY_OVERVIEW_ROUTE,
 	POD_MEMORY_ROLLBACK_ROUTE,
 	POD_MEMORY_SAVE_ROUTE,
+	POD_MODULE_TASKS_ROUTE,
 	POD_PRESETS_EXPORT_ROUTE,
 	POD_PRESETS_IMPORT_ROUTE,
 	POD_PRESETS_LIST_ROUTE,
@@ -58,6 +59,7 @@ import { formatSentinelSummary, runSentinelScan } from "./sentinel.js";
 import { exportPresetPack, importPresetPack, listBuiltinPresets } from "./preset-pack.js";
 import { loadBridgeConfig, publicBridgeStatus, saveBridgeConfig, sendBridgeMessage } from "./im-bridge.js";
 import { loadControlState, setPauseState, updateGuardrails } from "./control-state.js";
+import { installModuleBus, loadModuleTasks } from "./module-bus.js";
 import {
 	createSecretRequest,
 	dismissSecretRequest,
@@ -298,5 +300,11 @@ export function apply(ctx, config = {}, make = mkdir, seed = bootstrapPodWorkspa
 			const res = await secretHttpFetch(dshHome, body);
 			return json(res.status ?? (res.ok ? 200 : 400), res);
 		});
+
+		// 主会话 ↔ 常驻子模块任务单只读查询（3.3.0）
+		add(POD_MODULE_TASKS_ROUTE, ["GET"], async () => json(200, { ok: true, tasks: await loadModuleTasks(resolved.workDir) }));
 	});
+
+	// 挂载主会话 ↔ 常驻子模块跨会话派单与回执工具
+	installModuleBus(ctx, resolved, { dshHome, makeDir: make });
 }

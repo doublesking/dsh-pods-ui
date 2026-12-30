@@ -56,9 +56,16 @@ test("moduleSlugOf follows the configured workDir", () => {
 
 test("host half registers a read-only GET route with the resolved config", async () => {
 	const routes = [];
-	const ctx = { inject: (deps, fn) => { assert.deepEqual(deps, ["connection"]); fn({ connection: { fetch: { register: (r) => routes.push(r) } } }); } };
+	const injected = [];
+	const ctx = {
+		inject: (deps, fn) => {
+			injected.push(deps);
+			if (deps.includes("connection")) fn({ connection: { fetch: { register: (r) => routes.push(r) } } });
+		}
+	};
 	apply(ctx, { workDir: "/srv/w", externalBoards: false }, noMkdir);
-	assert.equal(routes.length, 27);
+	assert.deepEqual(injected, [["connection"], ["tools", "sessionController"]]);
+	assert.equal(routes.length, 28);
 	assert.equal(routes[0].path, POD_CONFIG_ROUTE);
 	assert.deepEqual(routes[0].methods, ["GET"]);
 	assert.equal(routes[0].requestBody, "buffered");
@@ -75,7 +82,7 @@ test("host half registers a read-only GET route with the resolved config", async
 	assert.equal(typeof statusBody.memoryReady, "boolean");
 	assert.equal(statusBody.plugins.email.name, "dsh-email");
 	assert.equal(statusBody.plugins.authGate.name, "dsh-auth-gate");
-	for (const expected of ["/api/dsh-pod-ui/memory/overview", "/api/dsh-pod-ui/sentinel", "/api/dsh-pod-ui/presets/list", "/api/dsh-pod-ui/bridge/status", "/api/dsh-pod-ui/control/state", "/api/dsh-pod-ui/secrets/list"]) {
+	for (const expected of ["/api/dsh-pod-ui/memory/overview", "/api/dsh-pod-ui/sentinel", "/api/dsh-pod-ui/presets/list", "/api/dsh-pod-ui/bridge/status", "/api/dsh-pod-ui/control/state", "/api/dsh-pod-ui/secrets/list", "/api/dsh-pod-ui/module-tasks"]) {
 		assert.ok(routes.some((r) => r.path === expected), `${expected} registered`);
 	}
 });
