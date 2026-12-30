@@ -70,7 +70,7 @@ test("host half registers a read-only GET route with the resolved config", async
 		["sandboxPolicy", "agents"],
 		["approval"]
 	]);
-	assert.equal(routes.length, 28);
+	assert.equal(routes.length, 30);
 	assert.equal(routes[0].path, POD_CONFIG_ROUTE);
 	assert.deepEqual(routes[0].methods, ["GET"]);
 	assert.equal(routes[0].requestBody, "buffered");
@@ -87,9 +87,12 @@ test("host half registers a read-only GET route with the resolved config", async
 	assert.equal(typeof statusBody.memoryReady, "boolean");
 	assert.equal(statusBody.plugins.email.name, "dsh-email");
 	assert.equal(statusBody.plugins.authGate.name, "dsh-auth-gate");
-	for (const expected of ["/api/dsh-pod-ui/memory/overview", "/api/dsh-pod-ui/sentinel", "/api/dsh-pod-ui/presets/list", "/api/dsh-pod-ui/bridge/status", "/api/dsh-pod-ui/control/state", "/api/dsh-pod-ui/secrets/list", "/api/dsh-pod-ui/module-tasks"]) {
+	for (const expected of ["/api/dsh-pod-ui/memory/overview", "/api/dsh-pod-ui/sentinel", "/api/dsh-pod-ui/presets/list", "/api/dsh-pod-ui/bridge/status", "/api/dsh-pod-ui/control/state", "/api/dsh-pod-ui/secrets/list", "/api/dsh-pod-ui/module-tasks", "/api/dsh-pod-ui/browser/status", "/api/dsh-pod-ui/browser/exec"]) {
 		assert.ok(routes.some((r) => r.path === expected), `${expected} registered`);
 	}
+	assert.equal(resolvePodConfig({ browserUrl: "https://surf.example.com/", browserDashboardPort: 4848 }, "/h").browserUrl, "https://surf.example.com");
+	assert.equal(resolvePodConfig({ browserUrl: "javascript:alert(1)", browserDashboardPort: 99999 }, "/h").browserUrl, "");
+	assert.equal(resolvePodConfig({ browserDashboardPort: 99999 }, "/h").browserDashboardPort, 4848);
 });
 
 test("optional built-in modules can be added back by name", () => {

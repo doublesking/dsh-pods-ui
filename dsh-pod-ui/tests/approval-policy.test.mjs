@@ -110,7 +110,7 @@ test("isSafeDiagnosticBashCommand 精确放行只读运维诊断并拦截全部�
 		assert.equal(isSafeDiagnosticBashCommand("agent-browser click @e1", opts), true);
 		assert.equal(isSafeDiagnosticBashCommand("agent-browser close", opts), true);
 		assert.equal(isSafeDiagnosticBashCommand("agent-browser open http://127.0.0.1:3083/", opts), false);
-		assert.equal(isSafeDiagnosticBashCommand("agent-browser open http://100.100.1.8:3083/", opts), false);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser open http://100.64.0.1:3083/", opts), false);
 		assert.equal(isSafeDiagnosticBashCommand("agent-browser open file:///etc/passwd", opts), false);
 		assert.equal(isSafeDiagnosticBashCommand("agent-browser eval 'document.cookie'", opts), false);
 		assert.equal(isSafeDiagnosticBashCommand("agent-browser state save /tmp/a.json", opts), false);

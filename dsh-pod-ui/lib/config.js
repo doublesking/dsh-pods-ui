@@ -28,6 +28,8 @@ export const POD_SECRETS_REQUEST_ROUTE = "/api/dsh-pod-ui/secrets/request";
 export const POD_SECRETS_DISMISS_ROUTE = "/api/dsh-pod-ui/secrets/dismiss";
 export const POD_SECRETS_HTTP_ROUTE = "/api/dsh-pod-ui/secrets/http";
 export const POD_MODULE_TASKS_ROUTE = "/api/dsh-pod-ui/module-tasks";
+export const POD_BROWSER_STATUS_ROUTE = "/api/dsh-pod-ui/browser/status";
+export const POD_BROWSER_EXEC_ROUTE = "/api/dsh-pod-ui/browser/exec";
 export const POD_MODULE_NAME_MAX = 6;
 export const POD_MODULE_LIMIT = 12;
 export const POD_FALLBACK_HOME = "/home/dsh";
@@ -83,15 +85,33 @@ function resolveBoards(value) {
 	return { gemini: value.gemini === true, muse: value.muse === true };
 }
 
+function resolveBrowserUrl(value) {
+	if (typeof value !== "string") return "";
+	const trimmed = value.trim();
+	if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmed)) return "";
+	return trimmed.replace(/\/+$/, "");
+}
+
+function resolveBrowserPort(value) {
+	const n = Number.parseInt(String(value ?? ""), 10);
+	return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 4848;
+}
+
 /**
  * 把行配置补全成浏览器要的形状。
- * config: { workDir?: string, modules?: Array<string | {name, desc?, dir?}>, externalBoards?: boolean | {gemini?, muse?} }
+ * config: { workDir?: string, modules?: Array<string | {name, desc?, dir?}>, externalBoards?: boolean | {gemini?, muse?}, browserUrl?: string, browserDashboardPort?: number }
  */
 export function resolvePodConfig(config, home) {
 	const cfg = config != null && typeof config === "object" ? config : {};
 	const base = isAbsolute(home) ? trimSlash(home) : POD_FALLBACK_HOME;
 	const workDir = isAbsolute(cfg.workDir) ? trimSlash(cfg.workDir) : `${base === "/" ? "" : base}/work`;
-	return { workDir, modules: resolveModules(cfg.modules, workDir), externalBoards: resolveBoards(cfg.externalBoards) };
+	return {
+		workDir,
+		modules: resolveModules(cfg.modules, workDir),
+		externalBoards: resolveBoards(cfg.externalBoards),
+		browserUrl: resolveBrowserUrl(cfg.browserUrl),
+		browserDashboardPort: resolveBrowserPort(cfg.browserDashboardPort)
+	};
 }
 
 /** cwd 落在哪个模块目录下（取 workDir/modules/<x> 的 x），不在则 null。 */

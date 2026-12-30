@@ -12,6 +12,8 @@ import {
 	POD_BRIDGE_NOTIFY_ROUTE,
 	POD_BRIDGE_STATUS_ROUTE,
 	POD_BRIDGE_TEST_ROUTE,
+	POD_BROWSER_EXEC_ROUTE,
+	POD_BROWSER_STATUS_ROUTE,
 	POD_CONFIG_ROUTE,
 	POD_CONTROL_GUARDRAILS_ROUTE,
 	POD_CONTROL_PAUSE_ROUTE,
@@ -61,6 +63,7 @@ import { loadBridgeConfig, publicBridgeStatus, saveBridgeConfig, sendBridgeMessa
 import { loadControlState, setPauseState, updateGuardrails } from "./control-state.js";
 import { installModuleBus, loadModuleTasks } from "./module-bus.js";
 import { installApprovalPolicy } from "./approval-policy.js";
+import { execBrowserAction, getBrowserStatus } from "./browser-bridge.js";
 import {
 	createSecretRequest,
 	dismissSecretRequest,
@@ -304,6 +307,14 @@ export function apply(ctx, config = {}, make = mkdir, seed = bootstrapPodWorkspa
 
 		// 主会话 ↔ 常驻子模块任务单只读查询（3.3.0）
 		add(POD_MODULE_TASKS_ROUTE, ["GET"], async () => json(200, { ok: true, tasks: await loadModuleTasks(resolved.workDir) }));
+
+		// agent-browser 实时分屏状态查询与安全导航桥接（3.3.0）
+		add(POD_BROWSER_STATUS_ROUTE, ["GET"], async () => json(200, await getBrowserStatus(resolved)));
+		add(POD_BROWSER_EXEC_ROUTE, ["POST"], async (request) => {
+			const body = await readJsonBody(request);
+			const res = await execBrowserAction(resolved, body);
+			return json(res.status ?? (res.ok ? 200 : 400), res);
+		});
 	});
 
 	// 挂载主会话 ↔ 常驻子模块跨会话派单与回执工具

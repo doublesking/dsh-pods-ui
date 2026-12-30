@@ -2179,6 +2179,186 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-body {
 	border-color: rgba(255, 255, 255, .12); box-shadow: 0 18px 44px -18px rgba(0, 0, 0, .65);
 }
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .10); }
+
+/* ---- Pod 融合浏览器右侧分屏（方案 A：纯净接管视口 + 完整官方控制台双视图） ---- */
+.cc-header-actions-wrap { display: inline-flex; align-items: center; gap: 6px; position: relative; z-index: 4; }
+.cc-browser-btn { position: relative; }
+.cc-browser-btn[data-active="1"] {
+	color: #0e9aa0 !important;
+	border-color: rgba(20, 163, 168, .48) !important;
+	box-shadow: 0 0 0 2px rgba(20, 163, 168, .18), 0 6px 16px -6px rgba(20, 163, 168, .35) !important;
+}
+[data-ds-dark-theme] .cc-browser-btn[data-active="1"] {
+	color: #5ce1e6 !important;
+	border-color: rgba(92, 225, 230, .52) !important;
+	box-shadow: 0 0 0 2px rgba(20, 163, 168, .26), 0 6px 18px -6px rgba(20, 163, 168, .48) !important;
+}
+.cc-browser-dot {
+	position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%;
+	background: #14b8a6; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), 0 0 8px rgba(20, 184, 166, .8);
+	animation: cc-browser-pulse 2.2s ease-in-out infinite;
+	pointer-events: none;
+}
+[data-ds-dark-theme] .cc-browser-dot { box-shadow: 0 0 0 2px rgba(20, 19, 25, .92), 0 0 9px rgba(45, 212, 191, .9); }
+@keyframes cc-browser-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.24); opacity: .72; } }
+
+@media (min-width: 900px) {
+	html[data-cc-browser-open="1"] #root {
+		width: calc(100vw - var(--cc-browser-w, 560px)) !important;
+		max-width: calc(100vw - var(--cc-browser-w, 560px)) !important;
+		transition: width .18s cubic-bezier(.22, 1, .36, 1);
+	}
+	html[data-cc-browser-dragging="1"] #root { transition: none !important; user-select: none !important; }
+}
+
+.cc-browser-pane {
+	position: fixed; top: 0; right: 0; bottom: 0; width: var(--cc-browser-w, 560px); z-index: 42;
+	display: flex; flex-direction: column; overflow: hidden;
+	background: linear-gradient(160deg, rgba(250, 252, 255, .86), rgba(242, 248, 252, .84));
+	backdrop-filter: blur(22px) saturate(155%); -webkit-backdrop-filter: blur(22px) saturate(155%);
+	border-left: 1px solid rgba(20, 163, 168, .22);
+	box-shadow: -14px 0 38px -18px rgba(15, 23, 42, .22);
+	color: #18202c;
+}
+[data-ds-dark-theme] .cc-browser-pane {
+	background: linear-gradient(160deg, rgba(16, 18, 26, .92), rgba(12, 15, 22, .92));
+	border-left-color: rgba(92, 225, 230, .20);
+	box-shadow: -18px 0 46px -16px rgba(0, 0, 0, .68);
+	color: #e8ecf5;
+}
+html[data-cc-skin="classic"] .cc-browser-pane { backdrop-filter: none; -webkit-backdrop-filter: none; background: #f8fafc; border-left-color: rgba(15, 23, 42, .12); }
+html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { background: #17181c; border-left-color: rgba(255, 255, 255, .10); }
+
+.cc-browser-resizer {
+	position: absolute; top: 0; left: -4px; bottom: 0; width: 9px; cursor: col-resize; z-index: 6;
+}
+.cc-browser-resizer::after {
+	content: ""; position: absolute; top: 50%; left: 3px; width: 3px; height: 42px; transform: translateY(-50%);
+	border-radius: 99px; background: rgba(20, 163, 168, .28); transition: background .15s, height .15s;
+}
+.cc-browser-resizer:hover::after, html[data-cc-browser-dragging="1"] .cc-browser-resizer::after {
+	background: #14b8a6; height: 68px;
+}
+
+.cc-browser-bar {
+	display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 12px; min-height: 46px; flex: none;
+	border-bottom: 1px solid rgba(15, 23, 42, .08);
+	background: rgba(255, 255, 255, .52);
+}
+[data-ds-dark-theme] .cc-browser-bar {
+	border-bottom-color: rgba(255, 255, 255, .08);
+	background: rgba(255, 255, 255, .03);
+}
+.cc-browser-subbar {
+	display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 12px; flex: none;
+	border-bottom: 1px solid rgba(15, 23, 42, .06);
+	background: rgba(255, 255, 255, .36);
+}
+[data-ds-dark-theme] .cc-browser-subbar {
+	border-bottom-color: rgba(255, 255, 255, .06);
+	background: rgba(255, 255, 255, .02);
+}
+.cc-browser-title {
+	display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.cc-browser-live-pill {
+	display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px;
+	font-size: 11px; font-weight: 500; white-space: nowrap;
+	background: rgba(20, 184, 166, .12); color: #0f766e; border: 1px solid rgba(20, 184, 166, .26);
+}
+[data-ds-dark-theme] .cc-browser-live-pill { background: rgba(20, 184, 166, .18); color: #5eead4; border-color: rgba(45, 212, 191, .32); }
+.cc-browser-live-pill[data-live="0"] { background: rgba(148, 163, 184, .16); color: #64748b; border-color: rgba(148, 163, 184, .26); }
+[data-ds-dark-theme] .cc-browser-live-pill[data-live="0"] { color: #94a3b8; }
+
+.cc-browser-seg {
+	display: inline-flex; padding: 2px; border-radius: 99px; gap: 2px; margin-left: auto;
+	background: rgba(15, 23, 42, .06); border: 1px solid rgba(15, 23, 42, .06);
+}
+[data-ds-dark-theme] .cc-browser-seg { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .08); }
+.cc-browser-seg button {
+	padding: 3px 9px; border-radius: 99px; border: 0; background: transparent; cursor: pointer;
+	font-size: 11.5px; color: inherit; opacity: .72; transition: all .15s; white-space: nowrap;
+}
+.cc-browser-seg button[data-on="1"] {
+	opacity: 1; font-weight: 600; background: #fff; color: #0e7490;
+	box-shadow: 0 2px 6px -2px rgba(15, 23, 42, .16);
+}
+[data-ds-dark-theme] .cc-browser-seg button[data-on="1"] {
+	background: rgba(20, 184, 166, .24); color: #99f6e4; box-shadow: none;
+}
+
+.cc-browser-iconbtn {
+	display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+	border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit;
+	cursor: pointer; flex: none; opacity: .78; transition: background .14s, opacity .14s;
+}
+.cc-browser-iconbtn:hover:not(:disabled) { background: rgba(15, 23, 42, .07); opacity: 1; }
+[data-ds-dark-theme] .cc-browser-iconbtn:hover:not(:disabled) { background: rgba(255, 255, 255, .10); }
+.cc-browser-iconbtn:disabled { opacity: .34; cursor: not-allowed; }
+
+.cc-browser-select, .cc-browser-url {
+	height: 28px; border-radius: 8px; font-size: 12px; color: inherit; outline: none;
+	border: 1px solid rgba(15, 23, 42, .12); background: rgba(255, 255, 255, .74);
+	padding: 0 8px; box-sizing: border-box;
+}
+[data-ds-dark-theme] .cc-browser-select, [data-ds-dark-theme] .cc-browser-url {
+	border-color: rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .06);
+}
+.cc-browser-select { max-width: 148px; flex: none; }
+.cc-browser-url { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cc-browser-url:focus { border-color: rgba(20, 163, 168, .65); box-shadow: 0 0 0 2px rgba(20, 163, 168, .16); }
+
+.cc-browser-stage {
+	position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+	background: #0d1017; overflow: hidden;
+}
+.cc-browser-canvas {
+	display: block; max-width: 100%; max-height: 100%; width: auto; height: auto;
+	outline: none; cursor: default; touch-action: none;
+	box-shadow: 0 12px 36px -12px rgba(0, 0, 0, .55);
+}
+.cc-browser-canvas:focus { box-shadow: 0 0 0 2px rgba(45, 212, 191, .6), 0 12px 36px -12px rgba(0, 0, 0, .6); }
+.cc-browser-iframe { width: 100%; height: 100%; border: 0; background: #0d1017; }
+
+.cc-browser-empty {
+	display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+	padding: 24px; text-align: center; max-width: 340px; color: #cbd5e1;
+}
+.cc-browser-empty h4 { margin: 0; font-size: 14px; font-weight: 600; color: #f8fafc; }
+.cc-browser-empty p { margin: 0; font-size: 12.5px; line-height: 1.55; opacity: .78; }
+.cc-browser-quickform { display: flex; width: 100%; gap: 6px; margin-top: 4px; }
+.cc-browser-quickform input {
+	flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; font-size: 12.5px;
+	border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .08); color: #fff; outline: none;
+}
+.cc-browser-quickform button {
+	height: 32px; padding: 0 12px; border-radius: 9px; border: 0; cursor: pointer; font-size: 12px; font-weight: 600;
+	background: linear-gradient(135deg, #14a3a8, #3b82f6); color: #fff; white-space: nowrap;
+}
+
+.cc-browser-foot {
+	display: flex; align-items: center; justify-content: space-between; gap: 8px;
+	padding: 6px 12px; font-size: 11.5px; flex: none;
+	border-top: 1px solid rgba(15, 23, 42, .08); background: rgba(255, 255, 255, .48); color: #526072;
+}
+[data-ds-dark-theme] .cc-browser-foot {
+	border-top-color: rgba(255, 255, 255, .08); background: rgba(255, 255, 255, .03); color: #94a3b8;
+}
+.cc-browser-foot-btn {
+	border: 1px solid rgba(15, 23, 42, .12); background: transparent; color: inherit;
+	border-radius: 7px; padding: 2px 8px; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+[data-ds-dark-theme] .cc-browser-foot-btn { border-color: rgba(255, 255, 255, .14); }
+.cc-browser-foot-btn:hover { border-color: rgba(20, 184, 166, .55); color: #14b8a6; }
+
+@media (max-width: 899px) {
+	.cc-browser-pane {
+		left: 0; width: 100vw !important; z-index: 62; border-left: 0;
+		padding-top: env(safe-area-inset-top, 0px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+	}
+	.cc-browser-resizer { display: none; }
+}
 `;
 
 		/** Parse a summary timestamp (number or ISO string) into epoch ms, or NaN. */
@@ -2590,6 +2770,576 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 			return collapsed;
 		}
 
+		// ---- Pod 融合浏览器分屏（纯净实时接管 + 完整官方控制台双视图） ----
+		const BROWSER_WIDTH_KEY = "dsh-pod-ui:browser-width";
+		const BROWSER_MODE_KEY = "dsh-pod-ui:browser-mode";
+		const BROWSER_URL_KEY = "dsh-pod-ui:browser-url";
+		const BROWSER_KEY_MAP = {
+			Enter: { text: "\r", keyCode: 13 },
+			Tab: { text: "\t", keyCode: 9 },
+			Backspace: { text: "\b", keyCode: 8 },
+			Escape: { keyCode: 27 },
+			Delete: { keyCode: 46 },
+			ArrowLeft: { keyCode: 37 },
+			ArrowUp: { keyCode: 38 },
+			ArrowRight: { keyCode: 39 },
+			ArrowDown: { keyCode: 40 },
+			Home: { keyCode: 36 },
+			End: { keyCode: 35 },
+			PageUp: { keyCode: 33 },
+			PageDown: { keyCode: 34 },
+			" ": { text: " ", keyCode: 32 }
+		};
+
+		function readStoredNumber(key, fallback, min, max) {
+			try {
+				const raw = Number(localStorage.getItem(key));
+				return Number.isFinite(raw) ? Math.max(min, Math.min(max, Math.round(raw))) : fallback;
+			} catch { return fallback; }
+		}
+		function readStoredString(key, fallback) {
+			try {
+				const raw = localStorage.getItem(key);
+				return typeof raw === "string" ? raw : fallback;
+			} catch { return fallback; }
+		}
+
+		function browserModifiers(e) {
+			return (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+		}
+		function browserKeyCode(e) {
+			const mapped = BROWSER_KEY_MAP[e.key]?.keyCode;
+			if (mapped) return mapped;
+			const code = e.code || "";
+			if (/^Key[A-Z]$/.test(code)) return code.charCodeAt(3);
+			if (/^Digit[0-9]$/.test(code)) return 48 + Number(code[5]);
+			if (/^F([1-9]|1[0-2])$/.test(code)) return 111 + Number(code.slice(1));
+			return e.keyCode || 0;
+		}
+		function buildBrowserStreamWsUrl(baseUrl, port) {
+			if (!baseUrl || !Number.isInteger(port) || port < 1 || port > 65535) return "";
+			try {
+				const u = new URL(baseUrl);
+				const wsProto = u.protocol === "https:" ? "wss:" : "ws:";
+				return `${wsProto}//${u.host}/api/session/${port}/stream`;
+			} catch { return ""; }
+		}
+
+		const browserPanelStore = (() => {
+			let state = {
+				open: false,
+				mode: readStoredString(BROWSER_MODE_KEY, "pure") === "full" ? "full" : "pure",
+				width: readStoredNumber(BROWSER_WIDTH_KEY, Math.min(680, Math.round((typeof innerWidth === "number" ? innerWidth : 1280) * 0.46)), 360, 1100),
+				available: false,
+				browserUrl: "",
+				customUrl: readStoredString(BROWSER_URL_KEY, ""),
+				sessions: [],
+				activePort: null,
+				loading: false
+			};
+			const listeners = new Set();
+			let pollTimer = null;
+			let started = false;
+			let inFlight = false;
+
+			const emit = () => {
+				for (const fn of listeners) fn();
+			};
+			const syncDom = () => {
+				const root = document.documentElement;
+				if (state.open) {
+					root.dataset.ccBrowserOpen = "1";
+					root.style.setProperty("--cc-browser-w", `${state.width}px`);
+				} else {
+					delete root.dataset.ccBrowserOpen;
+				}
+			};
+			const patch = (next) => {
+				state = { ...state, ...next };
+				syncDom();
+				emit();
+			};
+
+			const refresh = async () => {
+				if (inFlight) return;
+				inFlight = true;
+				try {
+					const res = await fetch(POD_BROWSER_STATUS_ROUTE, { credentials: "same-origin", headers: { Accept: "application/json" } });
+					if (!res.ok) return;
+					const data = await res.json();
+					const sessions = Array.isArray(data?.sessions) ? data.sessions : [];
+					const currentStillLive = sessions.some((s) => s.port === state.activePort);
+					patch({
+						available: Boolean(data?.available),
+						browserUrl: typeof data?.browserUrl === "string" ? data.browserUrl : state.browserUrl,
+						sessions,
+						activePort: currentStillLive ? state.activePort : (sessions[0]?.port ?? null)
+					});
+				} catch {
+					// 静默忽略网络抖动
+				} finally {
+					inFlight = false;
+				}
+			};
+
+			const schedulePoll = () => {
+				clearTimeout(pollTimer);
+				pollTimer = setTimeout(async () => {
+					if (!document.hidden) await refresh();
+					schedulePoll();
+				}, state.open ? 4000 : 12000);
+			};
+
+			const ensureStarted = () => {
+				if (started) return;
+				started = true;
+				syncDom();
+				refresh();
+				schedulePoll();
+				document.addEventListener("visibilitychange", () => {
+					if (!document.hidden) refresh();
+				});
+			};
+
+			return {
+				subscribe(fn) {
+					ensureStarted();
+					listeners.add(fn);
+					return () => listeners.delete(fn);
+				},
+				get() { return state; },
+				refresh,
+				setOpen(open) {
+					patch({ open: Boolean(open) });
+					if (open) refresh();
+					schedulePoll();
+				},
+				toggle() {
+					this.setOpen(!state.open);
+				},
+				setMode(mode) {
+					const clean = mode === "full" ? "full" : "pure";
+					try { localStorage.setItem(BROWSER_MODE_KEY, clean); } catch { /* ignore */ }
+					patch({ mode: clean });
+				},
+				setWidth(width) {
+					const maxW = Math.max(420, Math.round(window.innerWidth * 0.72));
+					const clamped = Math.max(360, Math.min(maxW, Math.round(width)));
+					try { localStorage.setItem(BROWSER_WIDTH_KEY, String(clamped)); } catch { /* ignore */ }
+					patch({ width: clamped });
+				},
+				setActivePort(port) {
+					patch({ activePort: port });
+				},
+				setCustomUrl(url) {
+					const clean = typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
+					try {
+						if (clean) localStorage.setItem(BROWSER_URL_KEY, clean);
+						else localStorage.removeItem(BROWSER_URL_KEY);
+					} catch { /* ignore */ }
+					patch({ customUrl: clean });
+				}
+			};
+		})();
+
+		function useBrowserPanel() {
+			return useSyncExternalStore(browserPanelStore.subscribe, browserPanelStore.get);
+		}
+
+		const BROWSER_ICON = h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+			h("circle", { cx: 12, cy: 12, r: 9 }),
+			h("path", { d: "M3.6 9h16.8M3.6 15h16.8" }),
+			h("path", { d: "M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18" }));
+
+		function BrowserToggleButton() {
+			const cfg = usePodConfig();
+			const b = useBrowserPanel();
+			const effectiveUrl = b.customUrl || b.browserUrl || cfg.browserUrl || "";
+			if (!b.available && !effectiveUrl) return null;
+			const liveCount = b.sessions.length;
+			const label = b.open ? "收起实时浏览器" : (liveCount > 0 ? `打开实时浏览器（${liveCount} 个活跃会话）` : "打开实时浏览器");
+			return h("button", {
+				type: "button",
+				className: "cc-header-more cc-browser-btn",
+				"data-active": b.open ? "1" : "0",
+				"aria-label": label,
+				"aria-pressed": b.open,
+				title: label,
+				onClick: (event) => {
+					event.stopPropagation();
+					browserPanelStore.toggle();
+				}
+			},
+				BROWSER_ICON,
+				liveCount > 0 ? h("span", { className: "cc-browser-dot", "aria-hidden": true }) : null);
+		}
+
+		function BrowserSplitPane() {
+			const cfg = usePodConfig();
+			const b = useBrowserPanel();
+			const effectiveUrl = b.customUrl || b.browserUrl || cfg.browserUrl || "";
+			const activeSession = b.sessions.find((s) => s.port === b.activePort) ?? b.sessions[0] ?? null;
+			const canvasRef = useRef(null);
+			const wsRef = useRef(null);
+			const frameDimsRef = useRef({ w: 1280, h: 720 });
+			const frameSeqRef = useRef(0);
+			const lastMoveRef = useRef(0);
+			const [wsLive, setWsLive] = useState(false);
+			const [hasFrame, setHasFrame] = useState(false);
+			const [urlInput, setUrlInput] = useState("");
+			const [quickUrl, setQuickUrl] = useState("https://");
+			const [busy, setBusy] = useState(false);
+			const [actionErr, setActionErr] = useState("");
+			const [editingEndpoint, setEditingEndpoint] = useState(false);
+			const [endpointDraft, setEndpointDraft] = useState("");
+			const [iframeKey, setIframeKey] = useState(0);
+
+			useEffect(() => {
+				if (activeSession?.url) setUrlInput(activeSession.url);
+			}, [activeSession?.port, activeSession?.url]);
+
+			// 纯净接管模式：直连 agent-browser WebSocket 实时推流并转发鼠键/滚轮/中文输入法
+			useEffect(() => {
+				if (!b.open || b.mode !== "pure" || !activeSession?.port || !effectiveUrl) {
+					setWsLive(false);
+					setHasFrame(false);
+					return void 0;
+				}
+				const wsUrl = buildBrowserStreamWsUrl(effectiveUrl, activeSession.port);
+				if (!wsUrl) return void 0;
+
+				let disposed = false;
+				let retryTimer = null;
+				let attempt = 0;
+
+				const connect = () => {
+					if (disposed) return;
+					const ws = new WebSocket(wsUrl);
+					wsRef.current = ws;
+					ws.onopen = () => {
+						if (disposed || wsRef.current !== ws) return;
+						attempt = 0;
+						setWsLive(true);
+					};
+					ws.onclose = () => {
+						if (wsRef.current === ws) wsRef.current = null;
+						if (disposed) return;
+						setWsLive(false);
+						const delay = Math.min(1200 * (2 ** attempt), 15000);
+						attempt += 1;
+						retryTimer = setTimeout(connect, delay);
+					};
+					ws.onerror = () => {
+						try { ws.close(); } catch { /* ignore */ }
+					};
+					ws.onmessage = (event) => {
+						if (disposed || typeof event.data !== "string") return;
+						let msg;
+						try { msg = JSON.parse(event.data); } catch { return; }
+						if (msg.type === "frame" && typeof msg.data === "string") {
+							const canvas = canvasRef.current;
+							if (!canvas) return;
+							const seq = ++frameSeqRef.current;
+							const raw = atob(msg.data);
+							const bytes = new Uint8Array(raw.length);
+							for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+							createImageBitmap(new Blob([bytes], { type: "image/jpeg" })).then((bmp) => {
+								if (disposed || seq !== frameSeqRef.current || !canvasRef.current) {
+									bmp.close();
+									return;
+								}
+								const dw = msg.metadata?.deviceWidth || bmp.width || 1280;
+								const dh = msg.metadata?.deviceHeight || bmp.height || 720;
+								frameDimsRef.current = { w: dw, h: dh };
+								if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+									canvas.width = bmp.width;
+									canvas.height = bmp.height;
+								}
+								const ctx2d = canvas.getContext("2d");
+								if (ctx2d) ctx2d.drawImage(bmp, 0, 0);
+								bmp.close();
+								setHasFrame(true);
+							}).catch(() => {});
+						} else if (msg.type === "frame_clear") {
+							setHasFrame(false);
+						} else if (msg.type === "status") {
+							setWsLive(Boolean(msg.connected));
+						}
+					};
+				};
+				connect();
+				return () => {
+					disposed = true;
+					clearTimeout(retryTimer);
+					if (wsRef.current) {
+						try { wsRef.current.close(); } catch { /* ignore */ }
+						wsRef.current = null;
+					}
+					setWsLive(false);
+				};
+			}, [b.open, b.mode, activeSession?.port, effectiveUrl]);
+
+			const sendWs = useCallback((payload) => {
+				const ws = wsRef.current;
+				if (ws && ws.readyState === WebSocket.OPEN) {
+					ws.send(JSON.stringify(payload));
+				}
+			}, []);
+
+			const coordsOf = useCallback((event) => {
+				const canvas = canvasRef.current;
+				if (!canvas) return null;
+				const rect = canvas.getBoundingClientRect();
+				if (rect.width <= 0 || rect.height <= 0) return null;
+				const { w, h: dh } = frameDimsRef.current;
+				const x = Math.max(0, Math.min(w, Math.round(((event.clientX - rect.left) / rect.width) * w)));
+				const y = Math.max(0, Math.min(dh, Math.round(((event.clientY - rect.top) / rect.height) * dh)));
+				return { x, y };
+			}, []);
+
+			const sendMouse = useCallback((eventType, event) => {
+				const pt = coordsOf(event);
+				if (!pt) return;
+				const btn = eventType === "mouseMoved"
+					? (event.buttons & 1 ? "left" : event.buttons & 2 ? "right" : event.buttons & 4 ? "middle" : "none")
+					: (event.button === 0 ? "left" : event.button === 1 ? "middle" : event.button === 2 ? "right" : "none");
+				sendWs({
+					type: "input_mouse",
+					eventType,
+					x: pt.x,
+					y: pt.y,
+					button: btn,
+					buttons: event.buttons ?? 0,
+					clickCount: eventType === "mousePressed" ? (event.detail || 1) : 0,
+					modifiers: browserModifiers(event)
+				});
+			}, [coordsOf, sendWs]);
+
+			const runAction = useCallback(async (action, extra = {}) => {
+				setBusy(true);
+				setActionErr("");
+				try {
+					const res = await fetch(POD_BROWSER_EXEC_ROUTE, {
+						method: "POST",
+						credentials: "same-origin",
+						headers: { "Content-Type": "application/json", Accept: "application/json" },
+						body: JSON.stringify({
+							action,
+							session: activeSession?.session || "",
+							...extra
+						})
+					});
+					const data = await res.json().catch(() => ({}));
+					if (!res.ok || data?.ok === false) {
+						setActionErr(data?.error || "操作失败");
+					} else {
+						setTimeout(() => browserPanelStore.refresh(), 450);
+					}
+				} catch {
+					setActionErr("请求失败");
+				} finally {
+					setBusy(false);
+				}
+			}, [activeSession?.session]);
+
+			const onStartResize = useCallback((event) => {
+				event.preventDefault();
+				document.documentElement.dataset.ccBrowserDragging = "1";
+				const onMove = (e) => {
+					browserPanelStore.setWidth(window.innerWidth - e.clientX);
+				};
+				const onUp = () => {
+					delete document.documentElement.dataset.ccBrowserDragging;
+					window.removeEventListener("pointermove", onMove);
+					window.removeEventListener("pointerup", onUp);
+				};
+				window.addEventListener("pointermove", onMove);
+				window.addEventListener("pointerup", onUp);
+			}, []);
+
+			if (!b.open) return null;
+
+			const stage = b.mode === "full"
+				? (effectiveUrl
+					? h("iframe", { key: `${effectiveUrl}-${iframeKey}`, className: "cc-browser-iframe", src: effectiveUrl, title: "Pod 实时浏览器控制台", allow: "clipboard-read; clipboard-write" })
+					: h("div", { className: "cc-browser-empty" },
+						h("h4", null, "尚未配置浏览器访问地址"),
+						h("p", null, "点右上角齿轮填写你的浏览器面板域名（如 https://surf.example.com），即可在右侧分屏内无缝查看与接管。")))
+				: (!effectiveUrl
+					? h("div", { className: "cc-browser-empty" },
+						h("h4", null, "尚未配置浏览器画面地址"),
+						h("p", null, "填写浏览器面板地址后，即可在此实时预览画面并用鼠标键盘接管登录、扫码或验证码。"),
+						h("form", {
+							className: "cc-browser-quickform",
+							onSubmit: (e) => {
+								e.preventDefault();
+								if (endpointDraft.trim()) browserPanelStore.setCustomUrl(endpointDraft);
+							}
+						},
+							h("input", { type: "url", placeholder: "https://surf.example.com", value: endpointDraft, onChange: (e) => setEndpointDraft(e.target.value) }),
+							h("button", { type: "submit" }, "保存")))
+					: (!activeSession
+						? h("div", { className: "cc-browser-empty" },
+							h("h4", null, b.available ? "当前没有活跃浏览器会话" : "未检测到本机浏览器面板"),
+							h("p", null, b.available ? "你可以直接输入网址立即打开，或在 Surf 中发起浏览任务，浏览器启动后画面会自动接入。" : "请确认本机 agent-browser-dashboard 服务已启动（默认 4848 端口）。"),
+							b.available ? h("form", {
+								className: "cc-browser-quickform",
+								onSubmit: (e) => {
+									e.preventDefault();
+									const target = quickUrl.trim();
+									if (target && target !== "https://") runAction("open", { url: target });
+								}
+							},
+								h("input", { type: "text", placeholder: "输入网址直接打开，如 https://example.com", value: quickUrl, onChange: (e) => setQuickUrl(e.target.value) }),
+								h("button", { type: "submit", disabled: busy }, busy ? "启动中…" : "打开")) : null)
+						: h(Fragment, null,
+							h("canvas", {
+								ref: canvasRef,
+								className: "cc-browser-canvas",
+								tabIndex: 0,
+								style: hasFrame ? void 0 : { opacity: 0.01 },
+								onMouseDown: (e) => {
+									e.preventDefault();
+									canvasRef.current?.focus();
+									sendMouse("mousePressed", e);
+								},
+								onMouseUp: (e) => {
+									e.preventDefault();
+									sendMouse("mouseReleased", e);
+								},
+								onMouseMove: (e) => {
+									const now = performance.now();
+									if (now - lastMoveRef.current < 32 && e.buttons === 0) return;
+									lastMoveRef.current = now;
+									sendMouse("mouseMoved", e);
+								},
+								onContextMenu: (e) => e.preventDefault(),
+								onWheel: (e) => {
+									e.preventDefault();
+									const pt = coordsOf(e);
+									if (!pt) return;
+									sendWs({
+										type: "input_mouse",
+										eventType: "mouseWheel",
+										x: pt.x,
+										y: pt.y,
+										button: "none",
+										clickCount: 0,
+										deltaX: e.deltaX,
+										deltaY: e.deltaY,
+										modifiers: browserModifiers(e)
+									});
+								},
+								onKeyDown: (e) => {
+									if (e.isComposing) return;
+									e.preventDefault();
+									const special = BROWSER_KEY_MAP[e.key];
+									const text = special?.text ?? (e.key.length === 1 && !e.ctrlKey && !e.metaKey ? e.key : void 0);
+									sendWs({
+										type: "input_keyboard",
+										eventType: "keyDown",
+										key: e.key,
+										code: e.code,
+										...(text !== void 0 ? { text } : {}),
+										windowsVirtualKeyCode: browserKeyCode(e),
+										modifiers: browserModifiers(e)
+									});
+								},
+								onKeyUp: (e) => {
+									if (e.isComposing) return;
+									e.preventDefault();
+									sendWs({
+										type: "input_keyboard",
+										eventType: "keyUp",
+										key: e.key,
+										code: e.code,
+										windowsVirtualKeyCode: browserKeyCode(e),
+										modifiers: browserModifiers(e)
+									});
+								},
+								onPaste: (e) => {
+									const text = e.clipboardData?.getData("text");
+									if (!text) return;
+									e.preventDefault();
+									sendWs({ type: "input_keyboard", eventType: "char", key: text, code: "", text, modifiers: 0 });
+								}
+							}),
+							!hasFrame ? h("div", { className: "cc-browser-empty", style: { position: "absolute", pointerEvents: "none" } },
+								h("h4", null, wsLive ? "正在加载实时画面…" : "正在连接浏览器实时流…"),
+								h("p", null, activeSession.engine === "lightpanda" ? "当前会话使用无头 Lightpanda 引擎（无图形界面），需视觉接管请切 Chrome 会话。" : "连接成功后可直接点击、滚动、打字或扫码登录。")) : null)));
+
+			const pane = h("aside", { className: "cc-browser-pane", "aria-label": "Pod 实时浏览器分屏" },
+				h("div", { className: "cc-browser-resizer", title: "拖动调整浏览器宽度", onPointerDown: onStartResize }),
+				h("div", { className: "cc-browser-bar" },
+					h("span", { className: "cc-browser-title" }, "Surf 浏览器"),
+					h("span", { className: "cc-browser-live-pill", "data-live": (b.mode === "full" ? (effectiveUrl ? "1" : "0") : (wsLive ? "1" : "0")) },
+						b.mode === "full" ? (effectiveUrl ? "完整面板" : "未配置") : (wsLive ? "● Live" : (activeSession ? "连接中" : "待机"))),
+					h("div", { className: "cc-browser-seg", role: "tablist", "aria-label": "视图切换" },
+						h("button", { type: "button", role: "tab", "aria-selected": b.mode === "pure", "data-on": b.mode === "pure" ? "1" : "0", onClick: () => browserPanelStore.setMode("pure") }, "纯净接管"),
+						h("button", { type: "button", role: "tab", "aria-selected": b.mode === "full", "data-on": b.mode === "full" ? "1" : "0", onClick: () => browserPanelStore.setMode("full") }, "完整面板")),
+					h("button", {
+						type: "button", className: "cc-browser-iconbtn", title: "配置浏览器面板地址", "aria-label": "配置浏览器面板地址",
+						onClick: () => {
+							setEndpointDraft(effectiveUrl);
+							setEditingEndpoint((v) => !v);
+						}
+					}, h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
+						h("circle", { cx: 12, cy: 12, r: 3 }),
+						h("path", { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" }))),
+					effectiveUrl ? h("a", {
+						className: "cc-browser-iconbtn", href: effectiveUrl, target: "_blank", rel: "noopener noreferrer",
+						title: "新标签页打开", "aria-label": "新标签页打开"
+					}, h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+						h("path", { d: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }))) : null,
+					h("button", {
+						type: "button", className: "cc-browser-iconbtn", title: "收起浏览器分屏", "aria-label": "收起浏览器分屏",
+						onClick: () => browserPanelStore.setOpen(false)
+					}, h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" },
+						h("path", { d: "M18 6 6 18M6 6l12 12" })))),
+				editingEndpoint ? h("form", {
+					className: "cc-browser-subbar",
+					onSubmit: (e) => {
+						e.preventDefault();
+						browserPanelStore.setCustomUrl(endpointDraft);
+						setEditingEndpoint(false);
+					}
+				},
+					h("input", { className: "cc-browser-url", type: "url", placeholder: "输入浏览器面板域名（如 https://surf.example.com），留空恢复默认", value: endpointDraft, onChange: (e) => setEndpointDraft(e.target.value) }),
+					h("button", { type: "submit", className: "cc-browser-foot-btn" }, "保存"),
+					h("button", { type: "button", className: "cc-browser-foot-btn", onClick: () => setEditingEndpoint(false) }, "取消")) : null,
+				b.mode === "pure" && activeSession ? h("form", {
+					className: "cc-browser-subbar",
+					onSubmit: (e) => {
+						e.preventDefault();
+						if (urlInput.trim()) runAction("open", { url: urlInput.trim() });
+					}
+				},
+					b.sessions.length > 1 ? h("select", {
+						className: "cc-browser-select",
+						value: String(activeSession.port),
+						onChange: (e) => browserPanelStore.setActivePort(Number(e.target.value))
+					}, b.sessions.map((s) => h("option", { key: s.port, value: String(s.port) }, `${s.session || s.port} (${s.engine})`))) : null,
+					h("button", { type: "button", className: "cc-browser-iconbtn", disabled: busy, title: "后退", "aria-label": "后退", onClick: () => runAction("back") }, "←"),
+					h("button", { type: "button", className: "cc-browser-iconbtn", disabled: busy, title: "前进", "aria-label": "前进", onClick: () => runAction("forward") }, "→"),
+					h("button", { type: "button", className: "cc-browser-iconbtn", disabled: busy, title: "刷新", "aria-label": "刷新", onClick: () => runAction("reload") }, "↻"),
+					h("input", {
+						className: "cc-browser-url", type: "text", value: urlInput, placeholder: "输入网址按回车跳转…",
+						onChange: (e) => setUrlInput(e.target.value)
+					})) : (b.mode === "full" && effectiveUrl ? h("div", { className: "cc-browser-subbar" },
+					h("span", { style: { fontSize: "12px", opacity: 0.72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 } }, effectiveUrl),
+					h("button", { type: "button", className: "cc-browser-foot-btn", onClick: () => setIframeKey((k) => k + 1) }, "刷新面板")) : null),
+				h("div", { className: "cc-browser-stage" }, stage),
+				h("div", { className: "cc-browser-foot" },
+					h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+						actionErr ? `提示：${actionErr}` : (b.mode === "pure" && activeSession ? "点击画面即可鼠标/键盘接管（扫码登录、验证码、滚轮直达）" : "左侧对话 · 右侧同步看浏览器")),
+					activeSession ? h("button", {
+						type: "button", className: "cc-browser-foot-btn", disabled: busy,
+						onClick: () => runAction("close")
+					}, "关闭浏览器") : null));
+
+			return ReactDOM.createPortal(pane, document.body);
+		}
+
 		function HeaderMore({ sessionId, useSessions, setModule, unsetModule, renewModule, theme, subscribeTheme }) {
 			usePodConfig();
 			const isMobile = useIsMobile();
@@ -2612,7 +3362,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 						applyTheme: () => theme.setTheme(nextScheme)
 					});
 				};
-				return h("button", { ref: themeBtnRef, type: "button", className: "cc-header-more", "aria-label": label, title: label, onClick: onToggleTheme }, dark ? MOON_ICON : SUN_ICON);
+				return h("div", { className: "cc-header-actions-wrap" },
+					h(BrowserToggleButton),
+					h("button", { ref: themeBtnRef, type: "button", className: "cc-header-more", "aria-label": label, title: label, onClick: onToggleTheme }, dark ? MOON_ICON : SUN_ICON));
 			}
 			const toggle = (event) => {
 				event.stopPropagation();
@@ -2625,7 +3377,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 				setItems(mods.length === 0 ? base : base.length > 0 ? [...base, "sep", ...mods] : mods);
 				setAnchor(event.currentTarget);
 			};
-			return h(Fragment, null,
+			return h("div", { className: "cc-header-actions-wrap" },
+				h(BrowserToggleButton),
 				h("button", { type: "button", className: "cc-header-more", "aria-label": "更多", "aria-haspopup": "menu", "aria-expanded": anchor !== null, title: "更多", onClick: toggle },
 					h("svg", { width: 16, height: 16, viewBox: "0 0 16 16", fill: "currentColor", "aria-hidden": true },
 						h("circle", { cx: 3.5, cy: 8, r: 1.4 }), h("circle", { cx: 8, cy: 8, r: 1.4 }), h("circle", { cx: 12.5, cy: 8, r: 1.4 }))),
@@ -2694,7 +3447,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 					openPanel,
 					openSettings,
 					expandSidebar
-				}));
+				}),
+				h(BrowserSplitPane));
 		}
 
 		function BrandName() {
