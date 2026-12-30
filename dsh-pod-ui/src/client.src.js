@@ -2208,7 +2208,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 		max-width: calc(100vw - var(--cc-browser-w, 560px)) !important;
 		transition: width .18s cubic-bezier(.22, 1, .36, 1);
 	}
-	html[data-cc-browser-dragging="1"] #root { transition: none !important; user-select: none !important; }
+	html[data-cc-browser-dragging="1"] #root,
+	html[data-cc-browser-dragging="1"] .cc-browser-pane { transition: none !important; user-select: none !important; }
+	html[data-cc-browser-dragging="1"] body { cursor: col-resize !important; user-select: none !important; }
+	html[data-cc-browser-dragging="1"] :is(.cc-browser-iframe, .cc-browser-canvas) { pointer-events: none !important; }
 }
 
 .cc-browser-pane {
@@ -2934,6 +2937,11 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					try { localStorage.setItem(BROWSER_MODE_KEY, clean); } catch { /* ignore */ }
 					patch({ mode: clean });
 				},
+				previewWidth(width) {
+					const clamped = clampWidth(width);
+					document.documentElement.style.setProperty("--cc-browser-w", `${clamped}px`);
+					return clamped;
+				},
 				setWidth(width) {
 					const clamped = clampWidth(width);
 					try { localStorage.setItem(BROWSER_WIDTH_KEY, String(clamped)); } catch { /* ignore */ }
@@ -3072,6 +3080,19 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 								}
 								const ctx2d = canvas.getContext("2d");
 								if (ctx2d) ctx2d.drawImage(bmp, 0, 0);
+								const stageEl = stageRef.current;
+								if (stageEl && bmp.width > 0 && bmp.height > 0) {
+									const sr = stageEl.getBoundingClientRect();
+									if (sr.width > 0 && sr.height > 0) {
+										if (sr.width / sr.height > bmp.width / bmp.height) {
+											canvas.style.height = "100%";
+											canvas.style.width = "auto";
+										} else {
+											canvas.style.width = "100%";
+											canvas.style.height = "auto";
+										}
+									}
+								}
 								bmp.close();
 								setHasFrame(true);
 							}).catch(() => {});
@@ -3157,6 +3178,27 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				}
 			}, [activeSession?.session]);
 
+			const cleanupResizeRef = useRef(null);
+
+			const fitCanvasToStage = useCallback(() => {
+				const canvas = canvasRef.current;
+				const stageEl = stageRef.current;
+				if (!canvas || !stageEl || canvas.width <= 0 || canvas.height <= 0) return;
+				const sr = stageEl.getBoundingClientRect();
+				if (sr.width <= 0 || sr.height <= 0) return;
+				if (sr.width / sr.height > canvas.width / canvas.height) {
+					canvas.style.height = "100%";
+					canvas.style.width = "auto";
+				} else {
+					canvas.style.width = "100%";
+					canvas.style.height = "auto";
+				}
+			}, []);
+
+			useEffect(() => () => {
+				if (typeof cleanupResizeRef.current === "function") cleanupResizeRef.current();
+			}, []);
+
 			const syncViewport = useCallback((force = false) => {
 				if (!b.open || b.mode !== "pure" || !activeSession?.port || activeSession.engine === "lightpanda") return;
 				if (!force && draggingRef.current) return;
@@ -3181,20 +3223,22 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				}).catch(() => {});
 			}, [b.open, b.mode, activeSession?.port, activeSession?.session, activeSession?.engine]);
 
-			// 随右侧分屏大小或浏览器窗口缩放自动调整 Chrome 视口，让网页铺满视口、消除上下黑边
+			// 随右侧分屏大小或浏览器窗口缩放实时等比贴合画布，并在停止缩放后自动重排 Chrome 视口
 			useEffect(() => {
 				if (!b.open || b.mode !== "pure" || !activeSession?.port || activeSession.engine === "lightpanda") return void 0;
 				const stageEl = stageRef.current;
 				if (!stageEl) return void 0;
-				const schedule = (delay = 260, force = false) => {
+				const schedule = (delay = 220, force = false) => {
 					clearTimeout(vpTimerRef.current);
 					vpTimerRef.current = setTimeout(() => syncViewport(force), delay);
 				};
+				fitCanvasToStage();
 				schedule(180, false);
 				let ro = null;
 				if (typeof ResizeObserver === "function") {
 					ro = new ResizeObserver(() => {
-						if (!draggingRef.current) schedule(260, false);
+						fitCanvasToStage();
+						if (!draggingRef.current) schedule(220, false);
 					});
 					ro.observe(stageEl);
 				}
@@ -3202,27 +3246,84 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					clearTimeout(vpTimerRef.current);
 					if (ro) ro.disconnect();
 				};
-			}, [b.open, b.mode, activeSession?.port, activeSession?.engine, syncViewport]);
+			}, [b.open, b.mode, activeSession?.port, activeSession?.engine, syncViewport, fitCanvasToStage]);
 
 			const onStartResize = useCallback((event) => {
+				if (event.button !== 0) return;
 				event.preventDefault();
 				event.stopPropagation();
+				if (typeof cleanupResizeRef.current === "function") cleanupResizeRef.current();
+
+				const resizerEl = event.currentTarget;
+				const pointerId = event.pointerId;
+				try { resizerEl?.setPointerCapture?.(pointerId); } catch { /* ignore */ }
+
 				draggingRef.current = true;
 				document.documentElement.dataset.ccBrowserDragging = "1";
-				const onMove = (e) => {
-					browserPanelStore.setWidth(window.innerWidth - e.clientX);
+				let latestW = browserPanelStore.get().width;
+				let pendingX = null;
+				let rafId = 0;
+				let finished = false;
+
+				const flush = () => {
+					rafId = 0;
+					if (finished || pendingX === null) return;
+					latestW = browserPanelStore.previewWidth(window.innerWidth - pendingX);
+					fitCanvasToStage();
 				};
-				const onUp = () => {
+
+				const finish = (persist = true) => {
+					if (finished) return;
+					finished = true;
 					draggingRef.current = false;
+					if (rafId) {
+						cancelAnimationFrame(rafId);
+						rafId = 0;
+					}
+					if (pendingX !== null && persist) {
+						latestW = browserPanelStore.previewWidth(window.innerWidth - pendingX);
+					}
 					delete document.documentElement.dataset.ccBrowserDragging;
-					window.removeEventListener("pointermove", onMove);
-					window.removeEventListener("pointerup", onUp);
+					window.removeEventListener("pointermove", onMove, true);
+					window.removeEventListener("pointerup", onUp, true);
+					window.removeEventListener("pointercancel", onUp, true);
+					window.removeEventListener("blur", onBlur);
+					window.removeEventListener("keydown", onKey, true);
+					resizerEl?.removeEventListener?.("lostpointercapture", onUp);
+					try {
+						if (resizerEl?.hasPointerCapture?.(pointerId)) resizerEl.releasePointerCapture(pointerId);
+					} catch { /* ignore */ }
+					cleanupResizeRef.current = null;
+					if (persist) browserPanelStore.setWidth(latestW);
+					fitCanvasToStage();
 					clearTimeout(vpTimerRef.current);
-					vpTimerRef.current = setTimeout(() => syncViewport(true), 80);
+					vpTimerRef.current = setTimeout(() => syncViewport(true), 60);
 				};
-				window.addEventListener("pointermove", onMove);
-				window.addEventListener("pointerup", onUp);
-			}, [syncViewport]);
+
+				const onMove = (e) => {
+					if (finished) return;
+					// 五重防粘死核心：一旦鼠标左键已松开（即使 pointerup 被弹窗/切焦点吞掉），立即结束拖动
+					if (e.pointerType === "mouse" && (e.buttons & 1) === 0) {
+						finish(true);
+						return;
+					}
+					pendingX = e.clientX;
+					if (!rafId) rafId = requestAnimationFrame(flush);
+				};
+				const onUp = () => finish(true);
+				const onBlur = () => finish(true);
+				const onKey = (e) => {
+					if (e.key === "Escape") finish(true);
+				};
+
+				cleanupResizeRef.current = () => finish(false);
+				window.addEventListener("pointermove", onMove, true);
+				window.addEventListener("pointerup", onUp, true);
+				window.addEventListener("pointercancel", onUp, true);
+				window.addEventListener("blur", onBlur);
+				window.addEventListener("keydown", onKey, true);
+				resizerEl?.addEventListener?.("lostpointercapture", onUp);
+			}, [syncViewport, fitCanvasToStage]);
 
 			const isWidePane = typeof window !== "undefined" && b.width >= Math.round(window.innerWidth * 0.54);
 			const toggleWidePane = useCallback(() => {

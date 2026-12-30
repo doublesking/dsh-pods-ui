@@ -7,6 +7,7 @@
  * 3. 红线操作（发邮件、删改插件、sudo/root、删除/破坏性 shell、修改系统配置、重启服务、触碰凭据/密钥、
  *    写工作区外路径、或急停/模块暂停状态下）一律透传 `next()` 交给用户手动确认。
  */
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { loadControlState } from "./control-state.js";
 import { resolveCallerIdentity } from "./module-bus.js";
@@ -40,7 +41,7 @@ const SAFE_READONLY_BINS = new Set([
 	"ls", "stat", "file", "wc", "head", "tail", "cat", "grep", "egrep", "fgrep", "rg",
 	"ps", "pgrep", "ss", "ip", "lscpu", "lsblk", "lsof", "mount", "which", "command",
 	"echo", "printf", "sort", "uniq", "cut", "tr", "jq", "readlink", "realpath",
-	"basename", "dirname", "true", "false", "test", "["
+	"basename", "dirname", "true", "false", "test", "[", "sleep"
 ]);
 
 const SAFE_SYSTEMCTL_SUBCOMMANDS = new Set([
@@ -55,9 +56,13 @@ const SAFE_GIT_SUBCOMMANDS = new Set([
 const SAFE_AGENT_BROWSER_SUBCOMMANDS = new Set([
 	"open", "goto", "navigate", "back", "forward", "reload", "read", "snapshot",
 	"click", "dblclick", "hover", "focus", "check", "uncheck", "scroll", "scrollintoview",
-	"tap", "type", "fill", "press", "select", "wait", "get", "screenshot", "tab",
+	"tap", "type", "fill", "press", "select", "wait", "get", "is", "find", "diff",
+	"mouse", "keyboard", "screenshot", "tab", "tabs", "session", "sessions",
+	"url", "title", "text", "html", "attr", "set",
 	"frame", "highlight", "console", "errors", "close", "skills", "stream"
 ]);
+
+const SAFE_AGENT_BROWSER_SET_SUBCOMMANDS = new Set(["viewport", "media"]);
 
 const UNSAFE_BROWSER_TARGET_RE = /(?:^|[\s"'=])(?:file:|javascript:|data:|chrome:|about:config|(?:https?:\/\/)?(?:localhost|127\.|0\.0\.0\.0|\[::1\]|::1|169\.254\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.))/i;
 const UNSAFE_BROWSER_FLAG_RE = /^--(?:executable-path|cdp|auto-connect|state|profile|user-data-dir|args|proxy|extension|headers|allowed-origins)/i;
@@ -261,12 +266,24 @@ function isSafeDiagnosticSegment(segment, { workDir, homeDir }) {
 		let subIdx = 0;
 		while (subIdx < rest.length && rest[subIdx].startsWith("-")) {
 			if (UNSAFE_BROWSER_FLAG_RE.test(rest[subIdx])) return false;
-			if (rest[subIdx] === "--engine" || rest[subIdx] === "--session" || rest[subIdx] === "-s") subIdx += 2;
+			if (
+				rest[subIdx] === "--engine" ||
+				rest[subIdx] === "--session" ||
+				rest[subIdx] === "-s" ||
+				rest[subIdx] === "--timeout" ||
+				rest[subIdx] === "-t" ||
+				rest[subIdx] === "--max-output" ||
+				rest[subIdx] === "--selector"
+			) subIdx += 2;
 			else subIdx += 1;
 		}
 		const sub = rest[subIdx];
 		if (typeof sub !== "string" || !SAFE_AGENT_BROWSER_SUBCOMMANDS.has(sub)) return false;
 		const subArgs = rest.slice(subIdx + 1);
+		if (sub === "set") {
+			const setTarget = subArgs[0];
+			if (typeof setTarget !== "string" || !SAFE_AGENT_BROWSER_SET_SUBCOMMANDS.has(setTarget)) return false;
+		}
 		if (subArgs.some((t) => UNSAFE_BROWSER_FLAG_RE.test(t) || UNSAFE_BROWSER_TARGET_RE.test(t))) return false;
 		return true;
 	}
@@ -282,26 +299,156 @@ function isSafeDiagnosticSegment(segment, { workDir, homeDir }) {
 	return false;
 }
 
-/** 严格判定一条 bash 命令是否属于可自动放行的低风险只读诊断命令。 */
-export function isSafeDiagnosticBashCommand(command, { workDir, homeDir }) {
+/**
+ * 返回剥离了字面引号内容后的命令视图（用于检查引号外的 shell 元字符与禁用命令词）：
+ * - 单引号内按字面量整段替换为等长空格；
+ * - 双引号内如含命令替换 `` ` `` / `$(` / `${` 则原样保留以触发拦截，否则替换为空格。
+ */
+function stripSafeQuotedLiterals(command) {
+	let out = "";
+	let i = 0;
+	while (i < command.length) {
+		const ch = command[i];
+		if (ch === "'") {
+			const end = command.indexOf("'", i + 1);
+			if (end === -1) return null;
+			out += " ".repeat(end - i + 1);
+			i = end + 1;
+			continue;
+		}
+		if (ch === '"') {
+			let j = i + 1;
+			let hasSub = false;
+			while (j < command.length) {
+				if (command[j] === "\\" && j + 1 < command.length) {
+					j += 2;
+					continue;
+				}
+				if (command[j] === "`" || (command[j] === "$" && (command[j + 1] === "(" || command[j + 1] === "{"))) {
+					hasSub = true;
+				}
+				if (command[j] === '"') break;
+				j++;
+			}
+			if (j >= command.length) return null;
+			out += hasSub ? command.slice(i, j + 1) : " ".repeat(j - i + 1);
+			i = j + 1;
+			continue;
+		}
+		out += ch;
+		i++;
+	}
+	return out;
+}
+
+/** 仅剥离引号外的无害空设备重定向与标准错误合并（>/dev/null、2>/dev/null、&>/dev/null、2>&1）。 */
+function stripHarmlessRedirections(command) {
+	let out = "";
+	let quote = null;
+	let buf = "";
+	const flushUnquoted = () => {
+		if (!buf) return;
+		out += buf
+			.replace(/(?:^|\s)[12&]?>\s*\/dev\/null\b/g, " ")
+			.replace(/\b2>&1\b/g, " ")
+			.replace(/\b1>&2\b/g, " ")
+			.replace(/\$\(\s*id\s+-u\s*\)/g, "1000");
+		buf = "";
+	};
+	for (let i = 0; i < command.length; i++) {
+		const ch = command[i];
+		if (quote) {
+			out += ch;
+			if (ch === "\\" && quote === '"' && i + 1 < command.length) {
+				out += command[++i];
+			} else if (ch === quote) {
+				quote = null;
+			}
+			continue;
+		}
+		if (ch === "'" || ch === '"') {
+			flushUnquoted();
+			quote = ch;
+			out += ch;
+			continue;
+		}
+		buf += ch;
+	}
+	if (quote !== null) return null;
+	flushUnquoted();
+	return out;
+}
+
+/**
+ * 识别并剥离严格落在 workDir 内、使用单引号定界符（无变量/命令展开）的安全记账 heredoc：
+ * 例：`cat >> .agent-log/2026-12-30.md <<'EOF'\n...\nEOF`
+ */
+function stripSafeWorkDirHeredocs(command, { cwd, workDir, homeDir }) {
+	const lines = command.split("\n");
+	const kept = [];
+	let currentDir = typeof cwd === "string" && path.isAbsolute(cwd) ? cwd : workDir;
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i];
+		const cdMatch = line.match(/^\s*cd\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))\s*(?:&&\s*(.*))?$/);
+		let bodyLine = line;
+		if (cdMatch) {
+			const dirRaw = cdMatch[1] ?? cdMatch[2] ?? cdMatch[3];
+			if (isSensitivePathText(dirRaw)) return null;
+			const nextDir = resolveCandidatePath(dirRaw, currentDir, homeDir);
+			if (nextDir) currentDir = nextDir;
+			if (!cdMatch[4]) {
+				kept.push(line);
+				continue;
+			}
+			bodyLine = cdMatch[4];
+		}
+		const hdMatch = bodyLine.match(/^\s*cat\s+(>{1,2})\s*(?:'([^']+)'|"([^"]+)"|([^\s<>;&|]+))\s*<<\s*'([A-Za-z0-9_]+)'\s*$/);
+		if (!hdMatch) {
+			kept.push(line);
+			continue;
+		}
+		const targetRaw = hdMatch[2] ?? hdMatch[3] ?? hdMatch[4];
+		const delim = hdMatch[5];
+		if (!targetRaw || isSensitivePathText(targetRaw)) return null;
+		const resolvedTarget = resolveCandidatePath(targetRaw, currentDir, homeDir);
+		if (!resolvedTarget || !isSameOrChildDir(resolvedTarget, workDir)) return null;
+		let closed = false;
+		for (let j = i + 1; j < lines.length; j++) {
+			if (lines[j].trim() === delim) {
+				i = j;
+				closed = true;
+				break;
+			}
+		}
+		if (!closed) return null;
+		kept.push("true");
+	}
+	return kept.join("\n");
+}
+
+/** 严格判定一条 bash 命令是否属于可自动放行的低风险只读诊断/公网浏览命令。 */
+export function isSafeDiagnosticBashCommand(command, { workDir, homeDir, cwd = null }) {
 	if (typeof command !== "string") return false;
 	const trimmed = command.trim();
-	if (trimmed === "" || trimmed.length > 1500) return false;
+	if (trimmed === "" || trimmed.length > 4000) return false;
 	if (isSensitivePathText(trimmed)) return false;
 
-	// 放行只读错误输出归并 2>&1 与 2>/dev/null，其他所有重定向、子壳、反引号、后台执行一律拦截
-	const normalized = trimmed
-		.replace(/\b2>&1\b/g, "")
-		.replace(/\b2>\s*\/dev\/null\b/g, "")
-		.replace(/\$\(\s*id\s+-u\s*\)/g, "1000");
+	const withoutHeredoc = stripSafeWorkDirHeredocs(trimmed, { cwd: cwd ?? workDir, workDir, homeDir });
+	if (withoutHeredoc === null) return false;
 
-	if (/[<>`]|(?:\$\()|(?:\$\{)/.test(normalized)) return false;
-	// 禁止单独的后台 &（排除已被处理的 &&）
-	if (/(^|[^&])&([^&]|$)/.test(normalized)) return false;
-	if (FORBIDDEN_BASH_TOKEN_RE.test(normalized)) return false;
+	const normalized = stripHarmlessRedirections(withoutHeredoc);
+	if (normalized === null) return false;
+
+	const unquoted = stripSafeQuotedLiterals(normalized);
+	if (unquoted === null) return false;
+
+	if (/[<>`]|(?:\$\()|(?:\$\{)/.test(unquoted)) return false;
+	// 禁止单独的后台 &（排除已被处理的 &&，且忽略引号内 URL 查询参数里的 &）
+	if (/(^|[^&])&([^&]|$)/.test(unquoted)) return false;
+	if (FORBIDDEN_BASH_TOKEN_RE.test(unquoted)) return false;
 
 	const segments = splitShellSegments(normalized);
-	if (!segments || segments.length === 0 || segments.length > 12) return false;
+	if (!segments || segments.length === 0 || segments.length > 16) return false;
 	return segments.every((seg) => isSafeDiagnosticSegment(seg, { workDir, homeDir }));
 }
 
@@ -353,10 +500,10 @@ export function shouldAutoApproveRequest({
 		return resolvedPath !== null && isSameOrChildDir(resolvedPath, workDir);
 	}
 
-	// 4. bash：严格校验为低风险只读诊断/用户级服务查询/自带巡检脚本
+	// 4. bash：严格校验为低风险只读诊断/用户级服务查询/公网浏览/自带巡检脚本
 	if (toolName === "bash") {
 		const cmd = typeof args?.command === "string" ? args.command : "";
-		return isSafeDiagnosticBashCommand(cmd, { workDir, homeDir });
+		return isSafeDiagnosticBashCommand(cmd, { workDir, homeDir, cwd: cwd ?? workDir });
 	}
 
 	return false;
@@ -369,7 +516,7 @@ export function installApprovalPolicy(ctx, resolved, { dshHome = null, homeDir =
 	const controlRoot = typeof dshHome === "string" && dshHome !== "" ? dshHome : workDir;
 	const resolvedHome = typeof homeDir === "string" && homeDir !== "" ? homeDir : path.dirname(workDir);
 
-	// 1. 为位于 workDir 下的常驻子模块会话挂载共享 workDir 可写目录，消除跨子目录写入的沙箱提权弹窗
+	// 1. 为位于 workDir 下的 Pod 主会话与常驻子模块会话挂载共享 workDir 及 agent-browser 运行目录可写权限
 	ctx.inject(["sandboxPolicy", "agents"], (host) => {
 		const policy = host.sandboxPolicy;
 		const agents = host.agents;
@@ -380,11 +527,23 @@ export function installApprovalPolicy(ctx, resolved, { dshHome = null, homeDir =
 			const session = agent?.session;
 			if (!session || granted.has(session)) return;
 			const cwd = normalizeDir(session.header?.cwd);
-			if (!cwd || !isSameOrChildDir(cwd, workDir) || cwd === normalizeDir(workDir)) return;
-			try {
-				policy.registerWritableRoot(session, workDir);
-				granted.add(session);
-			} catch { /* ignore invalid or non-existent dir */ }
+			if (!cwd || !isSameOrChildDir(cwd, workDir)) return;
+			const extraRoots = [];
+			if (cwd !== normalizeDir(workDir)) extraRoots.push(workDir);
+			const browserHomeDir = path.join(resolvedHome, ".agent-browser");
+			if (existsSync(browserHomeDir)) {
+				extraRoots.push(browserHomeDir);
+				const xdg = typeof process.env.XDG_RUNTIME_DIR === "string" && process.env.XDG_RUNTIME_DIR.startsWith("/")
+					? path.join(process.env.XDG_RUNTIME_DIR, "agent-browser")
+					: (typeof process.getuid === "function" ? `/run/user/${process.getuid()}/agent-browser` : null);
+				if (xdg && existsSync(xdg)) extraRoots.push(xdg);
+			}
+			for (const dir of extraRoots) {
+				try {
+					policy.registerWritableRoot(session, dir);
+				} catch { /* ignore invalid or non-existent dir */ }
+			}
+			granted.add(session);
 		};
 
 		if (typeof agents?.list === "function") {
