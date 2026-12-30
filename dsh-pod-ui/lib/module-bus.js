@@ -320,6 +320,35 @@ export function createModuleBus({
 		});
 	}
 
+	async function deliverBusMessage(sessionId, { text, summary }, signal) {
+		if (typeof sessionController.resolveAgent === "function") {
+			const resolvedAgent = await sessionController.resolveAgent(sessionId);
+			if (resolvedAgent?.error) throw resolvedAgent.error;
+			const agent = resolvedAgent?.agent ?? (typeof resolvedAgent?.followup === "function" ? resolvedAgent : null);
+			if (agent && typeof agent.followup === "function") {
+				const message = Object.freeze({
+					id: randomUUID(),
+					role: "user",
+					content: Object.freeze([Object.freeze({ type: "text", text })]),
+					source: Object.freeze({
+						kind: "pod-module-bus",
+						form: "notice",
+						summary: shortText(summary || "模块任务状态更新", 120)
+					})
+				});
+				agent.followup(message);
+				return "trigger";
+			}
+		}
+		await sessionController.prompt({
+			requestId: randomUUID(),
+			sessionId,
+			mode: "queue",
+			content: [{ type: "text", text }]
+		}, signal);
+		return "prompt";
+	}
+
 	async function dispatchModule(rawArgs, exec) {
 		const signal = makeSignal(exec);
 		const caller = resolveCallerIdentity(exec, resolved);
@@ -386,11 +415,9 @@ export function createModuleBus({
 		});
 
 		try {
-			await sessionController.prompt({
-				requestId: randomUUID(),
-				sessionId: targetSessionId,
-				mode: "queue",
-				content: [{ type: "text", text: formatDispatchPrompt(record) }]
+			await deliverBusMessage(targetSessionId, {
+				text: formatDispatchPrompt(record),
+				summary: `主会话派单 → ${mod.name}：${title}`
 			}, signal);
 		} catch (error) {
 			await serialize(async () => {
@@ -479,11 +506,10 @@ export function createModuleBus({
 			try {
 				mainSessionId = await resolveMainSession(updated.sourceSessionId, caller.sessionId, signal);
 				if (mainSessionId) {
-					await sessionController.prompt({
-						requestId: randomUUID(),
-						sessionId: mainSessionId,
-						mode: "queue",
-						content: [{ type: "text", text: formatReportPrompt(updated) }]
+					const statusLabel = STATUS_LABELS[updated.status] ?? updated.status;
+					await deliverBusMessage(mainSessionId, {
+						text: formatReportPrompt(updated),
+						summary: `${updated.module} 回报（${statusLabel}）：${updated.title}`
 					}, signal);
 					deliveredToMain = true;
 				}

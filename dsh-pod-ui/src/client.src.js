@@ -1989,6 +1989,9 @@ ${MID_RESPONSE} { content-visibility: visible !important; }
 [data-turn-trigger] > button > svg:last-child { display: none !important; }
 [data-turn-trigger] [class*="_icon"] svg { width: 12px; height: 12px; }
 [data-turn-trigger] [class*="_time"] { margin-left: 2px; opacity: .8; font-size: 12px; }
+/* 兼容隐藏历史会话中以普通用户气泡形式发出的内部模块回执信封 */
+[data-chat-flow-kind][data-cc-bus-receipt] { display: none !important; }
+[data-chat-flow-kind="turn-tail"]:has(+ [data-chat-flow-kind][data-cc-bus-receipt]) { display: none !important; }
 /* 点左上角 Pod 弹的是菜单，原生「打开侧边栏」提示不对题（手机上点一下也会冒出来），全部不显示 */
 [role="tooltip"]${anyLabel("^", TEXT.openSidebar)} { display: none !important; }
 /* 手机上没有快捷键，提示不带 aria-label，上面那条认不出来；触屏设备本来也没有悬停，提示一律不显示 */
@@ -5990,7 +5993,16 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 				}
 				return count;
 			};
+			const BUS_RECEIPT_PREFIX = "[模块任务回执 |";
+			const tagBusReceipts = (root = document) => {
+				for (const item of root.querySelectorAll('[data-chat-flow-kind="user"], [data-chat-flow-kind="steering"]')) {
+					if (item.hasAttribute("data-cc-bus-receipt")) continue;
+					const text = (item.textContent || "").trimStart();
+					if (text.startsWith(BUS_RECEIPT_PREFIX)) item.setAttribute("data-cc-bus-receipt", "1");
+				}
+			};
 			const observer = new MutationObserver((records) => {
+				tagBusReceipts();
 				const now = performance.now();
 				if (countFlowItems(records) > MOUNT_BATCH) quietUntil = now + 1500;
 				if (now < quietUntil) {
@@ -6002,6 +6014,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 						if (node.nodeType !== 1) continue;
 						const fresh = node.matches('[data-chat-flow-kind="user"]') ? [node] : [...node.querySelectorAll('[data-chat-flow-kind="user"]')];
 						for (const item of fresh) {
+							if (item.hasAttribute("data-cc-bus-receipt")) continue;
 							// 只给最新的这一条（滚动时虚拟列表重新挂出来的旧消息不动）
 							const kinds = document.querySelectorAll("[data-chat-flow-kind]");
 							if (kinds[kinds.length - 1] !== item) continue;
@@ -6019,6 +6032,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 				reveal(md);
 			});
 			markAllDone();
+			tagBusReceipts();
 			observer.observe(document.body, { childList: true, subtree: true });
 			return () => {
 				observer.disconnect();

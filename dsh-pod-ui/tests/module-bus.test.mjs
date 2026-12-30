@@ -468,3 +468,57 @@ test("buildTools 输出的所有参数与返回 Schema 均符合 DSH JSON Schema
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("当宿主提供 resolveAgent 时，派单与回执优先通过 agent.followup 投递原生 turn-trigger 消息（避免生成用户大气泡）", async (t) => {
+	const { root, dshHome, resolved } = makeTempFixture();
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+
+	const opsMod = resolved.modules.find((m) => m.name === "Ops");
+	const host = makeFakeHost({
+		items: [
+			{ sessionId: "main-1", cwd: resolved.workDir, origin: "user", updatedAt: 100 },
+			{ sessionId: "ops-1", cwd: opsMod.dir, origin: "user", updatedAt: 90 }
+		],
+		pinnedIds: ["main-1", "ops-1"]
+	});
+	const followups = [];
+	host.sessionController.resolveAgent = async (sessionId) => ({
+		agent: {
+			followup(msg) {
+				followups.push({ sessionId, msg });
+			}
+		}
+	});
+
+	const bus = createModuleBus({
+		resolved,
+		dshHome,
+		sessionController: host.sessionController,
+		workspaceController: host.workspaceController,
+		workspaceRegistry: host.workspaceRegistry
+	});
+
+	const dispatched = await bus.dispatchModule({
+		module: "Ops",
+		title: "体检磁盘",
+		task: "查磁盘与服务"
+	}, makeExec({ id: "main-1", cwd: resolved.workDir }));
+
+	await bus.reportMain({
+		taskId: dispatched.taskId,
+		status: "completed",
+		summary: "磁盘正常"
+	}, makeExec({ id: "ops-1", cwd: opsMod.dir }));
+
+	// 全程走 agent.followup，不走会产生用户气泡的 sessionController.prompt
+	assert.equal(host.prompts.length, 0);
+	assert.equal(followups.length, 2);
+	assert.equal(followups[0].sessionId, "ops-1");
+	assert.equal(followups[0].msg.source.kind, "pod-module-bus");
+	assert.equal(followups[0].msg.source.form, "notice");
+	assert.match(followups[0].msg.source.summary, /Ops/);
+	assert.equal(followups[1].sessionId, "main-1");
+	assert.equal(followups[1].msg.source.kind, "pod-module-bus");
+	assert.equal(followups[1].msg.source.form, "notice");
+	assert.match(followups[1].msg.source.summary, /Ops 回报/);
+});
