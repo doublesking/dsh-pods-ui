@@ -27,6 +27,7 @@
     "lib/secret-vault.js",
     "lib/secret-exec.js",
     "lib/module-bus.js",
+    "lib/approval-policy.js",
     "lib/client.js",
     "templates",
     "cordis.patch.yml",
@@ -43,7 +44,7 @@
   },
   "scripts": {
     "build": "node tools/build.mjs",
-    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js && node --check lib/bootstrap.js && node --check lib/redact.js && node --check lib/memory-store.js && node --check lib/sentinel.js && node --check lib/sentinel-cli.js && node --check lib/preset-pack.js && node --check lib/im-bridge.js && node --check lib/control-state.js && node --check lib/secret-vault.js && node --check lib/secret-exec.js && node --check lib/module-bus.js",
+    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/config.js && node --check lib/bootstrap.js && node --check lib/redact.js && node --check lib/memory-store.js && node --check lib/sentinel.js && node --check lib/sentinel-cli.js && node --check lib/preset-pack.js && node --check lib/im-bridge.js && node --check lib/control-state.js && node --check lib/secret-vault.js && node --check lib/secret-exec.js && node --check lib/module-bus.js && node --check lib/approval-policy.js",
     "test": "node --test tests/*.test.mjs",
     "prepack": "node tools/build.mjs"
   },

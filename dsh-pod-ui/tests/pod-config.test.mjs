@@ -64,7 +64,12 @@ test("host half registers a read-only GET route with the resolved config", async
 		}
 	};
 	apply(ctx, { workDir: "/srv/w", externalBoards: false }, noMkdir);
-	assert.deepEqual(injected, [["connection"], ["tools", "sessionController"]]);
+	assert.deepEqual(injected, [
+		["connection"],
+		["tools", "sessionController"],
+		["sandboxPolicy", "agents"],
+		["approval"]
+	]);
 	assert.equal(routes.length, 28);
 	assert.equal(routes[0].path, POD_CONFIG_ROUTE);
 	assert.deepEqual(routes[0].methods, ["GET"]);

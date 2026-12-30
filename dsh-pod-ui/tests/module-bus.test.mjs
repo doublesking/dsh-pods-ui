@@ -436,3 +436,35 @@ test("installModuleBus 注册三个工具、支持 dispose 卸载，缺少宿主
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("buildTools 输出的所有参数与返回 Schema 均符合 DSH JSON Schema 子集约束", () => {
+	const { root, dshHome, resolved } = makeTempFixture();
+	const ALLOWED_KEYS = new Set(["type", "oneOf", "properties", "required", "additionalProperties", "items", "enum", "const", "description", "title", "default"]);
+	function checkNode(node, pathLabel) {
+		assert.equal(typeof node, "object", `${pathLabel} must be object`);
+		for (const key of Object.keys(node)) {
+			assert.ok(ALLOWED_KEYS.has(key), `${pathLabel}.${key} is not in DSH supported JSON Schema subset`);
+		}
+		if ("type" in node) {
+			assert.equal(typeof node.type, "string", `${pathLabel}.type must be a single string, not array`);
+		}
+		if (Array.isArray(node.oneOf)) {
+			node.oneOf.forEach((branch, idx) => checkNode(branch, `${pathLabel}.oneOf[${idx}]`));
+		}
+		if (node.properties && typeof node.properties === "object") {
+			for (const [k, v] of Object.entries(node.properties)) checkNode(v, `${pathLabel}.properties.${k}`);
+		}
+		if (node.items && typeof node.items === "object") {
+			checkNode(node.items, `${pathLabel}.items`);
+		}
+	}
+	try {
+		const bus = createModuleBus({ resolved, dshHome, sessionController: makeFakeHost().sessionController });
+		for (const tool of bus.buildTools()) {
+			checkNode(tool.parameters, `${tool.name}.parameters`);
+			checkNode(tool.output.schema, `${tool.name}.output.schema`);
+		}
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});

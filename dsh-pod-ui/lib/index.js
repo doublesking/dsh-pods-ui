@@ -60,6 +60,7 @@ import { exportPresetPack, importPresetPack, listBuiltinPresets } from "./preset
 import { loadBridgeConfig, publicBridgeStatus, saveBridgeConfig, sendBridgeMessage } from "./im-bridge.js";
 import { loadControlState, setPauseState, updateGuardrails } from "./control-state.js";
 import { installModuleBus, loadModuleTasks } from "./module-bus.js";
+import { installApprovalPolicy } from "./approval-policy.js";
 import {
 	createSecretRequest,
 	dismissSecretRequest,
@@ -307,4 +308,6 @@ export function apply(ctx, config = {}, make = mkdir, seed = bootstrapPodWorkspa
 
 	// 挂载主会话 ↔ 常驻子模块跨会话派单与回执工具
 	installModuleBus(ctx, resolved, { dshHome, makeDir: make });
+	// 挂载共享工作区可写目录与低风险只读/工作区操作自动放行策略（保留红线人工确认与完整审计）
+	installApprovalPolicy(ctx, resolved, { dshHome, homeDir: home });
 }

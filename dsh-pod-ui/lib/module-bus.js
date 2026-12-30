@@ -593,7 +593,7 @@ export function createModuleBus({
 							module: { type: "string" },
 							status: { type: "string" },
 							deliveredToMain: { type: "boolean" },
-							mainSessionId: { type: ["string", "null"] },
+							mainSessionId: { oneOf: [{ type: "string" }, { type: "null" }] },
 							deliveryError: { type: "string" }
 						},
 						required: ["ok", "taskId", "module", "status", "deliveredToMain"]
@@ -614,7 +614,7 @@ export function createModuleBus({
 					properties: {
 						module: { type: "string", description: "按模块名过滤（可选，如 Ops / Todo）。" },
 						status: { type: "string", enum: ["queued", ...MODULE_TASK_REPORT_STATUSES], description: "按状态过滤（可选）。" },
-						limit: { type: "integer", minimum: 1, maximum: 50, description: "返回条数上限，默认 20。" }
+						limit: { type: "integer", description: "返回条数上限（1–50，默认 20）。" }
 					},
 					additionalProperties: false
 				},
