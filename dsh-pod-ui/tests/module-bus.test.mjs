@@ -427,11 +427,11 @@ test("installModuleBus 注册三个工具、支持 dispose 卸载，缺少宿主
 		};
 
 		installModuleBus(ctx, resolved, { dshHome });
-		assert.deepEqual(registered, ["pod_dispatch_module", "pod_report_main", "pod_list_module_tasks"]);
+		assert.deepEqual(registered, ["pod_dispatch_module", "pod_report_main", "pod_request_main", "pod_list_module_tasks"]);
 		assert.equal(typeof disposeHandler, "function");
 
 		disposeHandler();
-		assert.deepEqual(disposed, ["pod_dispatch_module", "pod_report_main", "pod_list_module_tasks"]);
+		assert.deepEqual(disposed, ["pod_dispatch_module", "pod_report_main", "pod_request_main", "pod_list_module_tasks"]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
@@ -521,4 +521,69 @@ test("当宿主提供 resolveAgent 时，派单与回执优先通过 agent.follo
 	assert.equal(followups[1].msg.source.kind, "pod-module-bus");
 	assert.equal(followups[1].msg.source.form, "notice");
 	assert.match(followups[1].msg.source.summary, /Ops 回报/);
+});
+
+test("requestMain 允许子模块主动提交提权申请并唤醒主会话，同时拒绝主会话/子智能体及暂停模块调用", async (t) => {
+	const { root, dshHome, resolved } = makeTempFixture();
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+
+	const surfMod = resolved.modules.find((m) => m.name === "Surf");
+	const host = makeFakeHost({
+		items: [
+			{ sessionId: "main-1", cwd: resolved.workDir, origin: "user", updatedAt: 100, projections: { values: { title: "Pod" } } },
+			{ sessionId: "surf-1", cwd: surfMod.dir, origin: "user", updatedAt: 90, projections: { values: { title: "Surf" } } }
+		],
+		pinnedIds: ["main-1", "surf-1"]
+	});
+	const followups = [];
+	host.sessionController.resolveAgent = async (sessionId) => ({
+		agent: {
+			followup(msg) {
+				followups.push({ sessionId, msg });
+			}
+		}
+	});
+
+	const bus = createModuleBus({
+		resolved,
+		dshHome,
+		sessionController: host.sessionController,
+		workspaceController: host.workspaceController,
+		workspaceRegistry: host.workspaceRegistry
+	});
+
+	// 主会话与子智能体不可调用 requestMain
+	await assert.rejects(
+		() => bus.requestMain({ title: "自申", reason: "测试" }, makeExec({ id: "main-1", cwd: resolved.workDir })),
+		/仅限常驻子模块调用/
+	);
+	await assert.rejects(
+		() => bus.requestMain({ title: "子代理申", reason: "测试" }, makeExec({ id: "sub-1", cwd: surfMod.dir, origin: "subagent" })),
+		/子智能体不能直接/
+	);
+
+	// Surf 正常提交提权安装申请
+	const reqRes = await bus.requestMain({
+		title: "安装 Docker 与 Pod 浏览器",
+		reason: "当前机器未安装 Docker 与 Playwright MCP，需要 root 权限完成安装",
+		commands: "sudo apt-get update && sudo apt-get install -y docker.io",
+		expectedResult: "安装完成后派 Surf 打开 https://example.com 验证"
+	}, makeExec({ id: "surf-1", cwd: surfMod.dir }));
+
+	assert.equal(reqRes.ok, true);
+	assert.equal(reqRes.module, "Surf");
+	assert.equal(reqRes.deliveredToMain, true);
+	assert.equal(reqRes.mainSessionId, "main-1");
+	assert.equal(followups.length, 1);
+	assert.equal(followups[0].sessionId, "main-1");
+	assert.equal(followups[0].msg.source.kind, "pod-module-bus");
+	assert.match(followups[0].msg.content[0].text, /\[模块提权\/协助申请/);
+	assert.match(followups[0].msg.content[0].text, /docker\.io/);
+
+	// 暂停 Surf 后拒绝申请
+	await setPauseState(dshHome, resolved.workDir, { scope: "module", module: "surf", paused: true });
+	await assert.rejects(
+		() => bus.requestMain({ title: "再次申请", reason: "测试暂停" }, makeExec({ id: "surf-1", cwd: surfMod.dir })),
+		/处于暂停状态/
+	);
 });

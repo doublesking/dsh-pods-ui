@@ -187,4 +187,44 @@ test("installApprovalPolicy 挂载共享 workDir 可写根并在 approval/reques
 	}, async () => { nextCalled = true; return "rejected"; });
 	assert.equal(outcomeStrict, "rejected");
 	assert.equal(nextCalled, true);
+
+	// 子模块与子智能体直跑 sudo 在 pre-execute 即被拦截，引导走 pod_request_main / pod_report_main
+	const subAgent = { session: { id: "sub-1", header: { cwd: resolved.workDir, origin: "subagent" } } };
+	const modSudo = await preExec({
+		callId: "call-sudo-mod",
+		name: "bash",
+		arguments: { command: "sudo apt-get install -y docker.io" },
+		agent: opsAgent
+	}, async () => ({ kind: "allow" }));
+	assert.equal(modSudo.kind, "deny");
+	assert.match(modSudo.reason, /pod_request_main/);
+
+	const subSudo = await preExec({
+		callId: "call-sudo-sub",
+		name: "bash",
+		arguments: { command: "sudo systemctl restart docker" },
+		agent: subAgent
+	}, async () => ({ kind: "allow" }));
+	assert.equal(subSudo.kind, "deny");
+	assert.match(subSudo.reason, /子智能体不能直接执行/);
+
+	// 主会话允许通过 pre-execute，但绝不自动放行，必须落到人工弹窗确认
+	await updateGuardrails(dshHome, resolved.workDir, { parentDecidesNonRedline: true });
+	const mainSudo = await preExec({
+		callId: "call-sudo-main",
+		name: "bash",
+		arguments: { command: "sudo apt-get install -y docker.io" },
+		agent: mainAgent
+	}, async () => ({ kind: "allow" }));
+	assert.equal(mainSudo.kind, "allow");
+
+	let sudoAskedHuman = false;
+	const sudoOutcome = await approveHandler({
+		agent: mainAgent,
+		toolName: "bash",
+		callId: "call-sudo-main",
+		reason: "escalate sandbox to danger-full-access: install docker"
+	}, async () => { sudoAskedHuman = true; return "allowed-once"; });
+	assert.equal(sudoAskedHuman, true);
+	assert.equal(sudoOutcome, "allowed-once");
 });

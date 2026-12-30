@@ -213,6 +213,33 @@ export function formatReportPrompt(record) {
 	return lines.join("\n");
 }
 
+/** 生成子模块主动向主会话（Pod）提交的提权/协助申请信封。 */
+export function formatModuleRequestPrompt(record) {
+	const req = record.request ?? {};
+	const lines = [
+		`[模块提权/协助申请 | taskId: ${record.taskId}]`,
+		`申请模块：${record.module}`,
+		`申请事项：${record.title}`,
+		"",
+		"申请原因与阻塞点：",
+		req.reason || "（无说明）"
+	];
+	if (req.commands) {
+		lines.push("", "模块建议的操作/命令（供复核）：", req.commands);
+	}
+	if (req.expectedResult) {
+		lines.push("", `完成后期望验收：${req.expectedResult}`);
+	}
+	lines.push(
+		"",
+		"主会话处理指引：",
+		"1. 复核上述请求是否安全合规（不碰 SSH/防火墙/无关凭据）。",
+		"2. 若环境已授予 dsh 免密 sudo，可直接向用户发起单次确认并执行（涉及 sudo 时界面会自动弹窗请用户点一次允许）；若环境未授 sudo 或属高危系统改造，再整理操作单给用户。",
+		`3. 完成后向用户汇报结果；如需模块复验，可用 pod_dispatch_module 派回 ${record.module} 执行验证。`
+	);
+	return lines.join("\n");
+}
+
 function makeSignal(exec) {
 	if (exec?.signal && typeof exec.signal.throwIfAborted === "function") return exec.signal;
 	return new AbortController().signal;
@@ -554,6 +581,97 @@ export function createModuleBus({
 		return { ok: true, count: tasks.length, tasks };
 	}
 
+	async function requestMain(rawArgs, exec) {
+		const signal = makeSignal(exec);
+		const caller = resolveCallerIdentity(exec, resolved);
+		if (caller.role === "subagent") {
+			throw new Error("子智能体不能直接向主会话提交提权申请，请回报父会话由主会话统一处理。");
+		}
+		if (caller.role !== "module" || !caller.moduleName) {
+			throw new Error("pod_request_main 仅限常驻子模块调用；主会话本身已具备最高执行权，无需向自己申请。");
+		}
+
+		const control = await loadControlState(controlRoot);
+		if (control.globalPaused) {
+			throw new Error("全局急停已开启，已拒绝提交跨会话提权/协助申请。");
+		}
+		const rawPaused = control.pausedModules;
+		const pausedSlugs = Array.isArray(rawPaused)
+			? rawPaused.map((m) => String(m).toLowerCase())
+			: (rawPaused && typeof rawPaused === "object" ? Object.keys(rawPaused).map((m) => String(m).toLowerCase()) : []);
+		if (pausedSlugs.includes(caller.moduleName.toLowerCase())) {
+			throw new Error(`模块 ${caller.moduleName} 当前处于暂停状态，已拒绝提交申请。`);
+		}
+
+		const title = shortText(typeof rawArgs?.title === "string" ? rawArgs.title : "", 64);
+		if (title === "") throw new Error("title 不能为空。");
+		const reason = shortText(typeof rawArgs?.reason === "string" ? rawArgs.reason : "", 2000);
+		if (reason === "") throw new Error("reason 不能为空。");
+		const commands = typeof rawArgs?.commands === "string" && rawArgs.commands.trim() !== ""
+			? shortText(rawArgs.commands, 4000)
+			: null;
+		const expectedResult = typeof rawArgs?.expectedResult === "string" && rawArgs.expectedResult.trim() !== ""
+			? shortText(rawArgs.expectedResult, 400)
+			: null;
+
+		const mainSessionId = await resolveMainSession(null, caller.sessionId, signal);
+		const stamp = now().toISOString();
+		const taskId = `pod-req-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`;
+		const record = {
+			taskId,
+			kind: "request",
+			module: caller.moduleName,
+			moduleDir: caller.cwd ?? workDir,
+			title,
+			task: reason,
+			expectedOutput: expectedResult,
+			sourceSessionId: mainSessionId,
+			targetSessionId: caller.sessionId,
+			replyToMain: true,
+			status: "needs_decision",
+			createdAt: stamp,
+			updatedAt: stamp,
+			reportedAt: stamp,
+			request: { reason, commands, expectedResult },
+			report: {
+				status: "needs_decision",
+				summary: reason,
+				artifactPath: null,
+				needsDecision: title,
+				recommendedOption: commands ? "由主会话复核命令并经用户弹窗确认后提权执行" : null
+			}
+		};
+
+		await serialize(async () => {
+			const tasks = await loadModuleTasks(workDir);
+			tasks.unshift(record);
+			await saveModuleTasks(workDir, tasks);
+		});
+
+		let deliveredToMain = false;
+		let deliveryError = null;
+		if (mainSessionId) {
+			try {
+				await deliverBusMessage(mainSessionId, {
+					text: formatModuleRequestPrompt(record),
+					summary: `${caller.moduleName} 申请提权/协助：${title}`
+				}, signal);
+				deliveredToMain = true;
+			} catch (error) {
+				deliveryError = shortText(String(error?.message ?? error), 200);
+			}
+		}
+
+		return {
+			ok: true,
+			taskId,
+			module: caller.moduleName,
+			deliveredToMain,
+			mainSessionId,
+			...(deliveryError ? { deliveryError } : {})
+		};
+	}
+
 	function buildTools() {
 		const moduleNames = (resolved.modules ?? []).map((m) => `${m.name}${m.desc ? `（${m.desc}）` : ""}`).join("、") || "Inbox、Todo、Ops、Surf、Radar";
 		return [
@@ -633,6 +751,41 @@ export function createModuleBus({
 				execute: (args, exec) => reportMain(args, exec)
 			},
 			{
+				name: "pod_request_main",
+				description: "常驻子模块在直接服务用户过程中，遇到需要 sudo/root 提权安装（如 Docker/浏览器依赖/系统包）或跨模块协助且没有派单 taskId 时调用，主动向主会话（Pod）提交申请并唤醒主会话处理。",
+				parameters: {
+					type: "object",
+					properties: {
+						title: { type: "string", description: "一句话申请标题（如「安装 Docker 与 Pod 浏览器」）。" },
+						reason: { type: "string", description: "申请原因、当前缺失项与所需权限说明。" },
+						commands: { type: "string", description: "建议主会话复核并执行的命令或步骤摘要（可选）。" },
+						expectedResult: { type: "string", description: "期望主会话完成后如何验收或通知本模块（可选）。" }
+					},
+					required: ["title", "reason"],
+					additionalProperties: false
+				},
+				output: {
+					schema: {
+						type: "object",
+						properties: {
+							ok: { type: "boolean" },
+							taskId: { type: "string" },
+							module: { type: "string" },
+							deliveredToMain: { type: "boolean" },
+							mainSessionId: { oneOf: [{ type: "string" }, { type: "null" }] },
+							deliveryError: { type: "string" }
+						},
+						required: ["ok", "taskId", "module", "deliveredToMain"]
+					},
+					render: (_args, value) => [{
+						type: "text",
+						text: `已由模块 ${value.module} 向主会话 Pod 提交提权/协助申请（taskId: ${value.taskId}）${value.deliveredToMain ? "，已自动唤醒主会话处理。" : value.deliveryError ? `，已落盘存档（主会话自动唤醒未送达：${value.deliveryError}）。` : "，已落盘存档。"}`
+					}]
+				},
+				timeoutMs: TOOL_TIMEOUT_MS,
+				execute: (args, exec) => requestMain(args, exec)
+			},
+			{
 				name: "pod_list_module_tasks",
 				description: "只读查看近期主会话与子模块之间的派单记录、状态与回执摘要，可按 module 或 status 过滤。",
 				parameters: {
@@ -668,7 +821,7 @@ export function createModuleBus({
 		];
 	}
 
-	return { dispatchModule, reportMain, listTasks, buildTools };
+	return { dispatchModule, reportMain, requestMain, listTasks, buildTools };
 }
 
 /** 将模块派单总线注册进 DSH 宿主（缺少 tools 或 sessionController 时静默跳过）。 */

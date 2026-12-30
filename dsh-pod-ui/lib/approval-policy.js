@@ -56,6 +56,14 @@ const SENSITIVE_PATH_RE = /(?:^|[/\s"'=:])(?:\.credentials(?:\.ya?ml)?|dsh-web\.
 
 const FORBIDDEN_BASH_TOKEN_RE = /(?:^|[\s;|&])(?:sudo|su|rm|rmdir|mkfs(?:\.\S*)?|dd|fdisk|parted|chmod|chown|chgrp|kill|killall|pkill|reboot|shutdown|poweroff|halt|iptables|ip6tables|ufw|nft|ssh|scp|sftp|rsync|curl|wget|nc|ncat|socat|python|python3|node|perl|ruby|php|eval|exec|tee|mv|cp|ln|touch|truncate|mkdir|apt|apt-get|dpkg|yum|dnf|pacman|npm|pnpm|yarn|pip|pip3|crontab|at|nohup|xargs)(?=$|[\s;|&])/i;
 
+const PRIVILEGE_ESCALATION_RE = /(?:^|[\s;|&`$(\n])(?:sudo|su|doas|pkexec)(?=$|[\s;|&)])/i;
+
+/** 判断 bash 命令是否包含 sudo/su/doas/pkexec 等 root 提权调用。 */
+export function isPrivilegeEscalationBashCommand(command) {
+	if (typeof command !== "string" || command.trim() === "") return false;
+	return PRIVILEGE_ESCALATION_RE.test(command);
+}
+
 function normalizeDir(value) {
 	if (typeof value !== "string" || value.trim() === "") return null;
 	const trimmed = value.trim();
@@ -373,6 +381,21 @@ export function installApprovalPolicy(ctx, resolved, { dshHome = null, homeDir =
 		};
 
 		host.on?.("tools/pre-execute", (exec, next) => {
+			if (exec?.name === "bash" && isPrivilegeEscalationBashCommand(exec?.arguments?.command)) {
+				const caller = resolveCallerIdentity(exec, resolved);
+				if (caller.role === "module") {
+					return Promise.resolve({
+						kind: "deny",
+						reason: `子模块 ${caller.moduleName} 不能直接执行 sudo/root 提权命令；如属主会话派单请调用 pod_report_main（status: "needs_decision"），否则请调用 pod_request_main 向主会话 Pod 提交提权申请，由主会话经用户确认后统一执行。`
+					});
+				}
+				if (caller.role === "subagent") {
+					return Promise.resolve({
+						kind: "deny",
+						reason: "子智能体不能直接执行 sudo/root 提权命令，请回报父会话由主会话统一申请并经用户确认后执行。"
+					});
+				}
+			}
 			rememberCall(exec?.callId, {
 				name: exec?.name ?? "",
 				args: exec?.arguments ?? null

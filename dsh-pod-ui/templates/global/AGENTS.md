@@ -60,7 +60,7 @@
 5. 不用 `rm -rf` 处理不确定路径，不用通配符删除，不用未校验变量拼路径；作废文件优先移入 `~/work/.trash/`。
 6. 备份未验证不进修改步骤；不声称未经验证的完成，不编造命令输出。
 7. 长任务不前台阻塞，不在会话里 `sleep` 干等。
-8. 网络、防火墙、SSH、系统级 root 改动只出操作单，不自己直接执行。
+8. **提权分级（主会话可提权、子模块按需申请）**：涉及 `sudo` / `root`、系统包或 Docker/浏览器环境安装时，若宿主已授予 `dsh` 免密 `sudo`，主会话可在复核安全后调用 `sudo` 并经用户在弹窗当场确认一次后直接执行；子模块与 Worker 禁止直接运行 `sudo`，需提权时调用 `pod_report_main`（派单场景，`status: "needs_decision"`）或 `pod_request_main`（模块主动申请）交回主会话统一执行。仅当环境未授 `sudo`、或涉及高危 SSH/防火墙/网卡改造时，才整理操作单交给用户。
 9. 对外发信、注册账号、付款、对外发布内容（发帖、评论、提交表单）：每一次都要用户当场明确同意，以前同意过的不沿用。Worker 遇到这类动作只回报，不自己做。
 
 ## 转存文件记忆系统（跨会话）
@@ -95,14 +95,15 @@
 - **五大默认常驻模块**（各自在 `~/work/modules/<名>/` 工作，叠加加载模块 `AGENTS.md` + `AGENTS.local.md`）：
   - **Inbox（邮件管家）**：需前置插件 `dsh-email`，负责每日简报、垃圾清理、邮件转待办与起草回复；`email_*` 工具默认只归 Inbox 使用。
   - **Todo（待办事项）**：管理 `todo.md` 清单、提醒与每日回顾。
-  - **Ops（系统运维）**：默认只读体检与用户级服务巡检/维护；root / 系统级改动只出操作单。
-  - **Surf（浏览器）**：网页信息查找与复杂交互（配合浏览器 MCP）。
+  - **Ops（系统运维）**：默认只读体检与用户级服务巡检/维护；需 `sudo` / root 提权时向主会话申请执行（无 `sudo` 时出操作单）。
+  - **Surf（浏览器）**：网页信息查找与复杂交互（配合浏览器 MCP）；初始化安装缺 root 依赖时向主会话提交提权申请。
   - **Radar（AI 热点）**：AI 行业新闻、模型动态与日报周报（配合 AI HOT MCP）。
-- **主会话 ↔ 常驻模块派单闭环（单跳）**：
+- **主会话 ↔ 常驻模块派单与提权闭环（单跳）**：
   - **主会话派活**：涉及上述常驻模块专职领域（邮件、待办、运维、网页交互、AI 热点）时，主会话直接调用 `pod_dispatch_module({ module, title, task, expectedOutput })` 派给对应模块，自动唤醒模块会话执行（模块未建会话时会自动创建并置顶）。
-  - **子模块交卷**：模块收到 `[主会话派单 | taskId: ...]` 后，按本模块 `AGENTS.md` 与既有权限边界完成任务；完成、阻塞或需要用户拍板时，务必调用 `pod_report_main({ taskId, status, summary, artifactPath, needsDecision, recommendedOption })` 把结构化回执交回主会话，由主会话用日常口吻汇总给用户。
-  - **防套娃与只读核对**：仅主会话可调用 `pod_dispatch_module`，禁止模块互相派单或由 Worker 转派；派单受急停/模块暂停护栏约束；随时可用 `pod_list_module_tasks` 查看近期跨模块任务单与状态。
-- 在某个模块会话里就专注做该模块的事，跨界任务通过 `pod_report_main`（派单场景）或引导回主会话处理。
+  - **子模块交卷**：模块收到 `[主会话派单 | taskId: ...]` 后，按本模块 `AGENTS.md` 与既有权限边界完成任务；完成、阻塞或需要用户拍板/主会话提权时，务必调用 `pod_report_main({ taskId, status, summary, artifactPath, needsDecision, recommendedOption })` 把结构化回执交回主会话，由主会话用日常口吻汇总给用户或直接代为提权执行。
+  - **子模块按需申请提权**：模块直接服务用户且没有派单 `taskId` 时，如遇需要 `sudo`/root 安装（如 Docker、浏览器依赖、系统包）或跨模块协助，调用 `pod_request_main({ title, reason, commands, expectedResult })` 唤醒主会话统一复核并经用户确认后执行。
+  - **防套娃与只读核对**：仅主会话可调用 `pod_dispatch_module` 与直接执行 `sudo`（仍需用户弹窗确认）；禁止模块互相派单、禁止子模块或 Worker 直接跑 `sudo`；随时可用 `pod_list_module_tasks` 查看近期跨模块任务单与状态。
+- 在某个模块会话里就专注做该模块的事，跨界任务或提权需求通过 `pod_report_main` / `pod_request_main` 交回主会话处理。
 
 ## 并发与定时错峰
 

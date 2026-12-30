@@ -1289,10 +1289,10 @@ const POD_ONBOARDING = Object.freeze({
 		say: "我是 Surf，用一台专属的 Chromium 帮你打开网页、找信息、填表，先把浏览器装好吧。",
 		steps: Object.freeze([
 			"浏览器跑在容器里，经 Playwright MCP 交给我",
-			"需要 root 的安装步骤我只出操作单，你来执行",
+			"需要 root 的安装步骤我会向主会话 Pod 提交提权申请，你点一次确认即自动装",
 			"装好后我打开一个网页验证"
 		]),
-		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-ui/tree/main/deploy/browser 的说明，列出这台机器还缺的安装步骤，需要 root 的命令只给我操作单，不要自己执行；装好后打开 https://example.com 验证。"
+		prompt: "帮我装好 Pod 浏览器：先检查有没有可用的浏览器工具（Playwright MCP）。没有就对照 https://github.com/doublesking/dsh-pods-ui/tree/main/deploy/browser 的说明，查清这台机器缺少的安装步骤；需要 root 的安装步骤请调用 pod_request_main 向主会话 Pod 提交提权安装申请（若环境未授 sudo 再给我操作单），装好后打开 https://example.com 验证。"
 	}),
 	Radar: Object.freeze({
 		portrait: "xingling-cheer",
