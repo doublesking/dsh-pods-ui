@@ -6,6 +6,8 @@ window.__ModuleLoader__.load({
 		var module = { exports: {} };
 		const React = require("react");
 		const ReactDOM = require("react-dom");
+		let ReactDOMClient = null;
+		try { ReactDOMClient = require("react-dom/client"); } catch {}
 		const h = React.createElement;
 		const { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } = React;
 
@@ -2831,17 +2833,17 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 		const browserPanelStore = (() => {
 			const defaultWidth = () => {
 				const vw = typeof innerWidth === "number" ? innerWidth : 1440;
-				return Math.max(460, Math.min(920, Math.round(vw * 0.46)));
+				return Math.max(460, Math.min(860, Math.round(vw * 0.46)));
 			};
 			const clampWidth = (raw) => {
 				const vw = typeof innerWidth === "number" ? innerWidth : 1440;
-				const maxW = Math.max(420, Math.round(vw * 0.78));
+				const maxW = Math.max(360, Math.min(Math.round(vw * 0.72), vw - 360));
 				return Math.max(360, Math.min(maxW, Math.round(raw)));
 			};
 			let state = {
 				open: false,
 				mode: readStoredString(BROWSER_MODE_KEY, "pure") === "full" ? "full" : "pure",
-				width: readStoredNumber(BROWSER_WIDTH_KEY, defaultWidth(), 360, 2000),
+				width: clampWidth(readStoredNumber(BROWSER_WIDTH_KEY, defaultWidth(), 360, 2000)),
 				available: false,
 				browserUrl: "",
 				customUrl: readStoredString(BROWSER_URL_KEY, ""),
@@ -3537,7 +3539,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 						onClick: () => runAction("close")
 					}, "关闭浏览器") : null));
 
-			return ReactDOM.createPortal(pane, document.body);
+			return pane;
 		}
 
 		function HeaderMore({ sessionId, useSessions, setModule, unsetModule, renewModule, theme, subscribeTheme }) {
@@ -5450,8 +5452,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					},
 					onOpen: openDoc,
 					onDocUpdated: handleDocUpdated
-				}),
-				h(BrowserSplitPane));
+				}));
 		}
 
 		/** 设置 →「个人资料」：改左下角显示的名字（只存本机，不碰登录账号）。 */
@@ -7052,6 +7053,20 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 			ctx.effect(() => () => {
 				themePour.dispose();
 			}, "pod-ui: theme pour");
+			ctx.effect(() => {
+				if (typeof ReactDOMClient?.createRoot !== "function") return void 0;
+				const host = document.createElement("div");
+				host.id = "cc-browser-root";
+				document.body.appendChild(host);
+				const root = ReactDOMClient.createRoot(host);
+				root.render(h(BrowserSplitPane));
+				return () => {
+					try { root.unmount(); } catch {}
+					host.remove();
+					delete document.documentElement.dataset.ccBrowserOpen;
+					delete document.documentElement.dataset.ccBrowserDragging;
+				};
+			}, "pod-ui: browser split pane");
 			ctx.effect(() => {
 				const list = ctx.workspaces.list;
 				const sync = () => {

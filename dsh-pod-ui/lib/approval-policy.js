@@ -7,7 +7,6 @@
  * 3. 红线操作（发邮件、删改插件、sudo/root、删除/破坏性 shell、修改系统配置、重启服务、触碰凭据/密钥、
  *    写工作区外路径、或急停/模块暂停状态下）一律透传 `next()` 交给用户手动确认。
  */
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { loadControlState } from "./control-state.js";
 import { resolveCallerIdentity } from "./module-bus.js";
@@ -516,7 +515,9 @@ export function installApprovalPolicy(ctx, resolved, { dshHome = null, homeDir =
 	const controlRoot = typeof dshHome === "string" && dshHome !== "" ? dshHome : workDir;
 	const resolvedHome = typeof homeDir === "string" && homeDir !== "" ? homeDir : path.dirname(workDir);
 
-	// 1. 为位于 workDir 下的 Pod 主会话与常驻子模块会话挂载共享 workDir 及 agent-browser 运行目录可写权限
+	// 1. 为位于 workDir 下的常驻子模块会话挂载共享 workDir 可写目录，消除跨子目录写入的沙箱提权弹窗
+	// 注意：切勿把 ~/.agent-browser 或 /run/user/<uid>/agent-browser 挂进沙箱，否则 agent-browser 会留在短命 PID namespace 内启动 Chrome，命令退出即被销毁；
+	// agent-browser 应继续经宿主机执行，并由下方引号感知白名单自动放行，兼得「零审批弹窗 + Chrome 持久存活」。
 	ctx.inject(["sandboxPolicy", "agents"], (host) => {
 		const policy = host.sandboxPolicy;
 		const agents = host.agents;
@@ -527,23 +528,11 @@ export function installApprovalPolicy(ctx, resolved, { dshHome = null, homeDir =
 			const session = agent?.session;
 			if (!session || granted.has(session)) return;
 			const cwd = normalizeDir(session.header?.cwd);
-			if (!cwd || !isSameOrChildDir(cwd, workDir)) return;
-			const extraRoots = [];
-			if (cwd !== normalizeDir(workDir)) extraRoots.push(workDir);
-			const browserHomeDir = path.join(resolvedHome, ".agent-browser");
-			if (existsSync(browserHomeDir)) {
-				extraRoots.push(browserHomeDir);
-				const xdg = typeof process.env.XDG_RUNTIME_DIR === "string" && process.env.XDG_RUNTIME_DIR.startsWith("/")
-					? path.join(process.env.XDG_RUNTIME_DIR, "agent-browser")
-					: (typeof process.getuid === "function" ? `/run/user/${process.getuid()}/agent-browser` : null);
-				if (xdg && existsSync(xdg)) extraRoots.push(xdg);
-			}
-			for (const dir of extraRoots) {
-				try {
-					policy.registerWritableRoot(session, dir);
-				} catch { /* ignore invalid or non-existent dir */ }
-			}
-			granted.add(session);
+			if (!cwd || !isSameOrChildDir(cwd, workDir) || cwd === normalizeDir(workDir)) return;
+			try {
+				policy.registerWritableRoot(session, workDir);
+				granted.add(session);
+			} catch { /* ignore invalid or non-existent dir */ }
 		};
 
 		if (typeof agents?.list === "function") {
