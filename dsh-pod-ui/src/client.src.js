@@ -2230,14 +2230,14 @@ html[data-cc-skin="classic"] .cc-browser-pane { backdrop-filter: none; -webkit-b
 html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { background: #17181c; border-left-color: rgba(255, 255, 255, .10); }
 
 .cc-browser-resizer {
-	position: absolute; top: 0; left: -4px; bottom: 0; width: 9px; cursor: col-resize; z-index: 6;
+	position: absolute; top: 0; left: -6px; bottom: 0; width: 12px; cursor: col-resize; z-index: 8;
 }
 .cc-browser-resizer::after {
-	content: ""; position: absolute; top: 50%; left: 3px; width: 3px; height: 42px; transform: translateY(-50%);
-	border-radius: 99px; background: rgba(20, 163, 168, .28); transition: background .15s, height .15s;
+	content: ""; position: absolute; top: 50%; left: 4px; width: 4px; height: 56px; transform: translateY(-50%);
+	border-radius: 99px; background: rgba(20, 163, 168, .44); transition: background .15s, height .15s, width .15s;
 }
 .cc-browser-resizer:hover::after, html[data-cc-browser-dragging="1"] .cc-browser-resizer::after {
-	background: #14b8a6; height: 68px;
+	background: #14b8a6; width: 5px; height: 88px; box-shadow: 0 0 12px rgba(20, 184, 166, .55);
 }
 
 .cc-browser-bar {
@@ -2826,10 +2826,19 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 		}
 
 		const browserPanelStore = (() => {
+			const defaultWidth = () => {
+				const vw = typeof innerWidth === "number" ? innerWidth : 1440;
+				return Math.max(460, Math.min(920, Math.round(vw * 0.46)));
+			};
+			const clampWidth = (raw) => {
+				const vw = typeof innerWidth === "number" ? innerWidth : 1440;
+				const maxW = Math.max(420, Math.round(vw * 0.78));
+				return Math.max(360, Math.min(maxW, Math.round(raw)));
+			};
 			let state = {
 				open: false,
 				mode: readStoredString(BROWSER_MODE_KEY, "pure") === "full" ? "full" : "pure",
-				width: readStoredNumber(BROWSER_WIDTH_KEY, Math.min(680, Math.round((typeof innerWidth === "number" ? innerWidth : 1280) * 0.46)), 360, 1100),
+				width: readStoredNumber(BROWSER_WIDTH_KEY, defaultWidth(), 360, 2000),
 				available: false,
 				browserUrl: "",
 				customUrl: readStoredString(BROWSER_URL_KEY, ""),
@@ -2849,7 +2858,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				const root = document.documentElement;
 				if (state.open) {
 					root.dataset.ccBrowserOpen = "1";
-					root.style.setProperty("--cc-browser-w", `${state.width}px`);
+					root.style.setProperty("--cc-browser-w", `${clampWidth(state.width)}px`);
 				} else {
 					delete root.dataset.ccBrowserOpen;
 				}
@@ -2899,6 +2908,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				document.addEventListener("visibilitychange", () => {
 					if (!document.hidden) refresh();
 				});
+				window.addEventListener("resize", () => {
+					if (state.open) syncDom();
+				});
 			};
 
 			return {
@@ -2923,8 +2935,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					patch({ mode: clean });
 				},
 				setWidth(width) {
-					const maxW = Math.max(420, Math.round(window.innerWidth * 0.72));
-					const clamped = Math.max(360, Math.min(maxW, Math.round(width)));
+					const clamped = clampWidth(width);
 					try { localStorage.setItem(BROWSER_WIDTH_KEY, String(clamped)); } catch { /* ignore */ }
 					patch({ width: clamped });
 				},
@@ -2980,10 +2991,14 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 			const effectiveUrl = b.customUrl || b.browserUrl || cfg.browserUrl || "";
 			const activeSession = b.sessions.find((s) => s.port === b.activePort) ?? b.sessions[0] ?? null;
 			const canvasRef = useRef(null);
+			const stageRef = useRef(null);
 			const wsRef = useRef(null);
 			const frameDimsRef = useRef({ w: 1280, h: 720 });
 			const frameSeqRef = useRef(0);
 			const lastMoveRef = useRef(0);
+			const draggingRef = useRef(false);
+			const lastSyncedVpRef = useRef({ port: null, w: 0, h: 0 });
+			const vpTimerRef = useRef(null);
 			const [wsLive, setWsLive] = useState(false);
 			const [hasFrame, setHasFrame] = useState(false);
 			const [urlInput, setUrlInput] = useState("");
@@ -3142,19 +3157,84 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				}
 			}, [activeSession?.session]);
 
+			const syncViewport = useCallback((force = false) => {
+				if (!b.open || b.mode !== "pure" || !activeSession?.port || activeSession.engine === "lightpanda") return;
+				if (!force && draggingRef.current) return;
+				const stageEl = stageRef.current;
+				if (!stageEl) return;
+				const rect = stageEl.getBoundingClientRect();
+				const w = Math.max(360, Math.min(2560, Math.round(rect.width)));
+				const h = Math.max(360, Math.min(2160, Math.round(rect.height)));
+				const prev = lastSyncedVpRef.current;
+				if (!force && prev.port === activeSession.port && Math.abs(prev.w - w) < 14 && Math.abs(prev.h - h) < 14) return;
+				lastSyncedVpRef.current = { port: activeSession.port, w, h };
+				fetch(POD_BROWSER_EXEC_ROUTE, {
+					method: "POST",
+					credentials: "same-origin",
+					headers: { "Content-Type": "application/json", Accept: "application/json" },
+					body: JSON.stringify({
+						action: "viewport",
+						session: activeSession.session || "",
+						width: w,
+						height: h
+					})
+				}).catch(() => {});
+			}, [b.open, b.mode, activeSession?.port, activeSession?.session, activeSession?.engine]);
+
+			// 随右侧分屏大小或浏览器窗口缩放自动调整 Chrome 视口，让网页铺满视口、消除上下黑边
+			useEffect(() => {
+				if (!b.open || b.mode !== "pure" || !activeSession?.port || activeSession.engine === "lightpanda") return void 0;
+				const stageEl = stageRef.current;
+				if (!stageEl) return void 0;
+				const schedule = (delay = 260, force = false) => {
+					clearTimeout(vpTimerRef.current);
+					vpTimerRef.current = setTimeout(() => syncViewport(force), delay);
+				};
+				schedule(180, false);
+				let ro = null;
+				if (typeof ResizeObserver === "function") {
+					ro = new ResizeObserver(() => {
+						if (!draggingRef.current) schedule(260, false);
+					});
+					ro.observe(stageEl);
+				}
+				return () => {
+					clearTimeout(vpTimerRef.current);
+					if (ro) ro.disconnect();
+				};
+			}, [b.open, b.mode, activeSession?.port, activeSession?.engine, syncViewport]);
+
 			const onStartResize = useCallback((event) => {
 				event.preventDefault();
+				event.stopPropagation();
+				draggingRef.current = true;
 				document.documentElement.dataset.ccBrowserDragging = "1";
 				const onMove = (e) => {
 					browserPanelStore.setWidth(window.innerWidth - e.clientX);
 				};
 				const onUp = () => {
+					draggingRef.current = false;
 					delete document.documentElement.dataset.ccBrowserDragging;
 					window.removeEventListener("pointermove", onMove);
 					window.removeEventListener("pointerup", onUp);
+					clearTimeout(vpTimerRef.current);
+					vpTimerRef.current = setTimeout(() => syncViewport(true), 80);
 				};
 				window.addEventListener("pointermove", onMove);
 				window.addEventListener("pointerup", onUp);
+			}, [syncViewport]);
+
+			const isWidePane = typeof window !== "undefined" && b.width >= Math.round(window.innerWidth * 0.54);
+			const toggleWidePane = useCallback(() => {
+				const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
+				const target = isWidePane ? Math.round(vw * 0.44) : Math.round(vw * 0.64);
+				browserPanelStore.setWidth(target);
+				clearTimeout(vpTimerRef.current);
+				vpTimerRef.current = setTimeout(() => syncViewport(true), 220);
+			}, [isWidePane, syncViewport]);
+
+			const stopPaneEvent = useCallback((event) => {
+				event.stopPropagation();
 			}, []);
 
 			if (!b.open) return null;
@@ -3268,7 +3348,17 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 								h("h4", null, wsLive ? "正在加载实时画面…" : "正在连接浏览器实时流…"),
 								h("p", null, activeSession.engine === "lightpanda" ? "当前会话使用无头 Lightpanda 引擎（无图形界面），需视觉接管请切 Chrome 会话。" : "连接成功后可直接点击、滚动、打字或扫码登录。")) : null)));
 
-			const pane = h("aside", { className: "cc-browser-pane", "aria-label": "Pod 实时浏览器分屏" },
+			const pane = h("aside", {
+				className: "cc-browser-pane",
+				"aria-label": "Pod 实时浏览器分屏",
+				onClick: stopPaneEvent,
+				onMouseDown: stopPaneEvent,
+				onMouseUp: stopPaneEvent,
+				onPointerDown: stopPaneEvent,
+				onPointerUp: stopPaneEvent,
+				onKeyDown: stopPaneEvent,
+				onKeyUp: stopPaneEvent
+			},
 				h("div", { className: "cc-browser-resizer", title: "拖动调整浏览器宽度", onPointerDown: onStartResize }),
 				h("div", { className: "cc-browser-bar" },
 					h("span", { className: "cc-browser-title" }, "Surf 浏览器"),
@@ -3278,6 +3368,15 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 						h("button", { type: "button", role: "tab", "aria-selected": b.mode === "pure", "data-on": b.mode === "pure" ? "1" : "0", onClick: () => browserPanelStore.setMode("pure") }, "纯净接管"),
 						h("button", { type: "button", role: "tab", "aria-selected": b.mode === "full", "data-on": b.mode === "full" ? "1" : "0", onClick: () => browserPanelStore.setMode("full") }, "完整面板")),
 					h("button", {
+						type: "button", className: "cc-browser-iconbtn",
+						title: isWidePane ? "恢复标准分屏宽度" : "扩宽浏览器分屏",
+						"aria-label": isWidePane ? "恢复标准分屏宽度" : "扩宽浏览器分屏",
+						onClick: toggleWidePane
+					}, h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+						isWidePane
+							? h("path", { d: "M4 12h16M15 7l5 5-5 5M9 7l-5 5 5 5" })
+							: h("path", { d: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" }))),
+					h("button", {
 						type: "button", className: "cc-browser-iconbtn", title: "配置浏览器面板地址", "aria-label": "配置浏览器面板地址",
 						onClick: () => {
 							setEndpointDraft(effectiveUrl);
@@ -3285,7 +3384,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 						}
 					}, h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" },
 						h("circle", { cx: 12, cy: 12, r: 3 }),
-						h("path", { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" }))),
+						h("path", { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" }))),
 					effectiveUrl ? h("a", {
 						className: "cc-browser-iconbtn", href: effectiveUrl, target: "_blank", rel: "noopener noreferrer",
 						title: "新标签页打开", "aria-label": "新标签页打开"
@@ -3328,10 +3427,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					})) : (b.mode === "full" && effectiveUrl ? h("div", { className: "cc-browser-subbar" },
 					h("span", { style: { fontSize: "12px", opacity: 0.72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 } }, effectiveUrl),
 					h("button", { type: "button", className: "cc-browser-foot-btn", onClick: () => setIframeKey((k) => k + 1) }, "刷新面板")) : null),
-				h("div", { className: "cc-browser-stage" }, stage),
+				h("div", { ref: stageRef, className: "cc-browser-stage" }, stage),
 				h("div", { className: "cc-browser-foot" },
 					h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
-						actionErr ? `提示：${actionErr}` : (b.mode === "pure" && activeSession ? "点击画面即可鼠标/键盘接管（扫码登录、验证码、滚轮直达）" : "左侧对话 · 右侧同步看浏览器")),
+						actionErr ? `提示：${actionErr}` : (b.mode === "pure" && activeSession ? "拖动左边缘可调宽度 · 网页自动适配当前分屏尺寸" : "左侧对话 · 右侧同步看浏览器")),
 					activeSession ? h("button", {
 						type: "button", className: "cc-browser-foot-btn", disabled: busy,
 						onClick: () => runAction("close")
@@ -3447,8 +3546,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					openPanel,
 					openSettings,
 					expandSidebar
-				}),
-				h(BrowserSplitPane));
+				}));
 		}
 
 		function BrandName() {
@@ -5251,7 +5349,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					},
 					onOpen: openDoc,
 					onDocUpdated: handleDocUpdated
-				}));
+				}),
+				h(BrowserSplitPane));
 		}
 
 		/** 设置 →「个人资料」：改左下角显示的名字（只存本机，不碰登录账号）。 */

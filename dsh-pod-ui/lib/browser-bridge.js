@@ -3,7 +3,7 @@
  * - 只读查询本机 127.0.0.1:<port> 上的活跃浏览器会话与当前标签页信息（避免前端跨域与未鉴权暴露）；
  * - 转发严格白名单化的安全浏览器导航动作（back / forward / reload / open / close），禁止内网/本地 SSRF。
  */
-const ALLOWED_ACTIONS = new Set(["back", "forward", "reload", "open", "close"]);
+const ALLOWED_ACTIONS = new Set(["back", "forward", "reload", "open", "close", "viewport"]);
 const SESSION_NAME_RE = /^[a-zA-Z0-9._-]{1,64}$/;
 const PRIVATE_OR_LOCAL_HOST_RE = /^(?:localhost|127\.|0\.0\.0\.0|\[::1\]|::1|169\.254\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/i;
 
@@ -88,8 +88,8 @@ export async function getBrowserStatus(resolved, { fetchImpl = fetch, timeoutMs 
 	}
 }
 
-/** 通过本机 agent-browser 面板执行严格白名单化的安全导航操作。 */
-export async function execBrowserAction(resolved, { action, session = "", url = "" } = {}, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+/** 通过本机 agent-browser 面板执行严格白名单化的安全导航与视口适配操作。 */
+export async function execBrowserAction(resolved, { action, session = "", url = "", width, height } = {}, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
 	const act = typeof action === "string" ? action.trim().toLowerCase() : "";
 	if (!ALLOWED_ACTIONS.has(act)) {
 		return { ok: false, status: 400, error: "不支持的浏览器操作" };
@@ -105,6 +105,13 @@ export async function execBrowserAction(resolved, { action, session = "", url = 
 		const safeUrl = normalizeNavigateUrl(url);
 		if (!safeUrl) return { ok: false, status: 400, error: "仅支持打开公网 http(s) 地址" };
 		args.push("open", safeUrl);
+	} else if (act === "viewport") {
+		const w = Math.round(Number(width));
+		const h = Math.round(Number(height));
+		if (!Number.isFinite(w) || !Number.isFinite(h) || w < 320 || w > 2560 || h < 320 || h > 2160) {
+			return { ok: false, status: 400, error: "视口尺寸超出安全范围（宽 320–2560，高 320–2160）" };
+		}
+		args.push("set", "viewport", String(w), String(h));
 	} else {
 		args.push(act);
 	}

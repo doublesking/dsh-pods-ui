@@ -113,4 +113,27 @@ test("execBrowserAction: blocks disallowed actions, bad session names, and priva
 		assert.equal(res.ok, false, `must reject ${badUrl}`);
 		assert.equal(res.status, 400);
 	}
+
+	for (const badVp of [
+		{ width: 100, height: 800 },
+		{ width: 800, height: 100 },
+		{ width: 5000, height: 800 },
+		{ width: "abc", height: 800 }
+	]) {
+		const res = await execBrowserAction({}, { action: "viewport", ...badVp }, { fetchImpl: neverFetch });
+		assert.equal(res.ok, false);
+		assert.equal(res.status, 400);
+	}
+});
+
+test("execBrowserAction: viewport forwards set viewport <w> <h>", async () => {
+	let sent = null;
+	const res = await execBrowserAction({}, { action: "viewport", session: "default", width: 724.6, height: 880.2 }, {
+		fetchImpl: async (_url, init) => {
+			sent = JSON.parse(init.body);
+			return new Response(JSON.stringify({ success: true, stdout: "ok" }), { status: 200 });
+		}
+	});
+	assert.equal(res.ok, true);
+	assert.deepEqual(sent, { args: ["--session", "default", "set", "viewport", "725", "880"] });
 });
