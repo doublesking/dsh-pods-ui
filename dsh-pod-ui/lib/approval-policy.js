@@ -52,6 +52,16 @@ const SAFE_GIT_SUBCOMMANDS = new Set([
 	"status", "log", "diff", "branch", "show", "rev-parse", "describe", "tag"
 ]);
 
+const SAFE_AGENT_BROWSER_SUBCOMMANDS = new Set([
+	"open", "goto", "navigate", "back", "forward", "reload", "read", "snapshot",
+	"click", "dblclick", "hover", "focus", "check", "uncheck", "scroll", "scrollintoview",
+	"tap", "type", "fill", "press", "select", "wait", "get", "screenshot", "tab",
+	"frame", "highlight", "console", "errors", "close", "skills", "stream"
+]);
+
+const UNSAFE_BROWSER_TARGET_RE = /(?:^|[\s"'=])(?:file:|javascript:|data:|chrome:|about:config|(?:https?:\/\/)?(?:localhost|127\.|0\.0\.0\.0|\[::1\]|::1|169\.254\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.))/i;
+const UNSAFE_BROWSER_FLAG_RE = /^--(?:executable-path|cdp|auto-connect|state|profile|user-data-dir|args|proxy|extension|headers|allowed-origins)/i;
+
 const SENSITIVE_PATH_RE = /(?:^|[/\s"'=:])(?:\.credentials(?:\.ya?ml)?|dsh-web\.env(?:\.\S*)?|\.env(?:\.\S*)?|users\.ya?ml|dsh_auth_sessions(?:\.json)?|pod-vault(?:\.\S*)?|id_ed25519|id_rsa|authorized_keys|known_hosts|\/etc\/shadow|\/etc\/sudoers|\/opt\/antigravity\/tokens)|(?:\.ssh|\.dsh\/auth)(?:\/|$)|(?:\.pem|\.key|\.p12|\.pfx)(?:$|[\s"':])/i;
 
 const FORBIDDEN_BASH_TOKEN_RE = /(?:^|[\s;|&])(?:sudo|su|rm|rmdir|mkfs(?:\.\S*)?|dd|fdisk|parted|chmod|chown|chgrp|kill|killall|pkill|reboot|shutdown|poweroff|halt|iptables|ip6tables|ufw|nft|ssh|scp|sftp|rsync|curl|wget|nc|ncat|socat|python|python3|node|perl|ruby|php|eval|exec|tee|mv|cp|ln|touch|truncate|mkdir|apt|apt-get|dpkg|yum|dnf|pacman|npm|pnpm|yarn|pip|pip3|crontab|at|nohup|xargs)(?=$|[\s;|&])/i;
@@ -244,6 +254,21 @@ function isSafeDiagnosticSegment(segment, { workDir, homeDir }) {
 		}
 		const sub = rest[subIdx];
 		return typeof sub === "string" && SAFE_GIT_SUBCOMMANDS.has(sub);
+	}
+
+	// 允许 agent-browser 安全公网浏览与交互命令（拦截内网/localhost SSRF、file://、eval、upload、auth/state）
+	if (cmd === "agent-browser") {
+		let subIdx = 0;
+		while (subIdx < rest.length && rest[subIdx].startsWith("-")) {
+			if (UNSAFE_BROWSER_FLAG_RE.test(rest[subIdx])) return false;
+			if (rest[subIdx] === "--engine" || rest[subIdx] === "--session" || rest[subIdx] === "-s") subIdx += 2;
+			else subIdx += 1;
+		}
+		const sub = rest[subIdx];
+		if (typeof sub !== "string" || !SAFE_AGENT_BROWSER_SUBCOMMANDS.has(sub)) return false;
+		const subArgs = rest.slice(subIdx + 1);
+		if (subArgs.some((t) => UNSAFE_BROWSER_FLAG_RE.test(t) || UNSAFE_BROWSER_TARGET_RE.test(t))) return false;
+		return true;
 	}
 
 	// 允许执行工作区自带的只读 Ops 巡检脚本（modules/ops/bin/check.sh）

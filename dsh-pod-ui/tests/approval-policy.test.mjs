@@ -102,6 +102,19 @@ test("isSafeDiagnosticBashCommand 精确放行只读运维诊断并拦截全部�
 		assert.equal(isSafeDiagnosticBashCommand("find ~/work -delete", opts), false);
 		assert.equal(isSafeDiagnosticBashCommand("bash -c 'rm -rf /tmp/x'", opts), false);
 		assert.equal(isSafeDiagnosticBashCommand("curl -X POST https://example.com", opts), false);
+
+		// agent-browser 公网安全浏览命令放行，内网 SSRF / file:// / eval / auth / upload 一律拦截
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser open https://example.com", opts), true);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser --engine lightpanda --session s1 open https://news.ycombinator.com", opts), true);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser snapshot -i", opts), true);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser click @e1", opts), true);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser close", opts), true);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser open http://127.0.0.1:3083/", opts), false);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser open http://100.100.1.8:3083/", opts), false);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser open file:///etc/passwd", opts), false);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser eval 'document.cookie'", opts), false);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser state save /tmp/a.json", opts), false);
+		assert.equal(isSafeDiagnosticBashCommand("agent-browser upload @e1 ~/.dsh/.credentials.yaml", opts), false);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
