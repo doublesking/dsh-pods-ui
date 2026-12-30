@@ -4107,12 +4107,63 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 .cc-browser-foot-btn:hover { border-color: rgba(20, 184, 166, .55); color: #14b8a6; }
 
 @media (max-width: 899px) {
+	html[data-cc-browser-open="1"]:not([data-cc-browser-fs="1"]) #root {
+		position: fixed !important;
+		top: var(--cc-browser-h, 46dvh) !important;
+		left: 0 !important;
+		right: 0 !important;
+		bottom: 0 !important;
+		width: 100vw !important;
+		max-width: 100vw !important;
+		height: calc(var(--cc-vvh, 100dvh) - var(--cc-browser-h, 46dvh)) !important;
+		transition: top .18s cubic-bezier(.22, 1, .36, 1), height .18s cubic-bezier(.22, 1, .36, 1);
+	}
+	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] #root,
+	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] .cc-browser-pane {
+		transition: none !important;
+		user-select: none !important;
+	}
+	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] :is(.cc-browser-iframe, .cc-browser-canvas) {
+		pointer-events: none !important;
+	}
 	.cc-browser-pane {
-		left: 0; width: 100vw !important; z-index: 62; border-left: 0;
+		top: 0; left: 0; right: 0; bottom: auto;
+		width: 100vw !important;
+		height: var(--cc-browser-h, 46dvh);
+		z-index: 44;
+		border-left: 0;
+		border-bottom: 1px solid rgba(20, 163, 168, .26);
+		box-shadow: 0 10px 28px -14px rgba(15, 23, 42, .24);
 		padding-top: env(safe-area-inset-top, 0px);
+		transition: height .18s cubic-bezier(.22, 1, .36, 1);
+	}
+	[data-ds-dark-theme] .cc-browser-pane {
+		border-bottom-color: rgba(92, 225, 230, .22);
+		box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .68);
+	}
+	.cc-browser-foot { padding-bottom: 14px; }
+	.cc-browser-resizer {
+		top: auto; left: 0; right: 0; bottom: 0;
+		width: 100%; height: 14px;
+		cursor: row-resize;
+		touch-action: none;
+	}
+	.cc-browser-resizer::after {
+		top: 5px; left: 50%; transform: translateX(-50%);
+		width: 56px; height: 4px;
+	}
+	.cc-browser-resizer:hover::after, html[data-cc-browser-dragging="1"] .cc-browser-resizer::after {
+		width: 88px; height: 5px;
+	}
+	html[data-cc-browser-fs="1"] .cc-browser-pane {
+		bottom: 0;
+		height: var(--cc-vvh, 100dvh) !important;
+		z-index: 62;
+		border-bottom: 0;
 		padding-bottom: env(safe-area-inset-bottom, 0px);
 	}
-	.cc-browser-resizer { display: none; }
+	html[data-cc-browser-fs="1"] .cc-browser-foot { padding-bottom: 6px; }
+	html[data-cc-browser-fs="1"] .cc-browser-resizer { display: none; }
 }
 `;
 
@@ -4580,6 +4631,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 			} catch { return ""; }
 		}
 
+		const BROWSER_HEIGHT_KEY = "cc-browser-height";
+
 		const browserPanelStore = (() => {
 			const defaultWidth = () => {
 				const vw = typeof innerWidth === "number" ? innerWidth : 1440;
@@ -4590,10 +4643,21 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				const maxW = Math.max(360, Math.min(Math.round(vw * 0.72), vw - 360));
 				return Math.max(360, Math.min(maxW, Math.round(raw)));
 			};
+			const defaultHeight = () => {
+				const vh = typeof innerHeight === "number" ? innerHeight : 900;
+				return Math.max(260, Math.min(620, Math.round(vh * 0.46)));
+			};
+			const clampHeight = (raw) => {
+				const vh = typeof innerHeight === "number" ? innerHeight : 900;
+				const maxH = Math.max(260, Math.min(Math.round(vh * 0.76), vh - 220));
+				return Math.max(220, Math.min(maxH, Math.round(raw)));
+			};
 			let state = {
 				open: false,
 				mode: readStoredString(BROWSER_MODE_KEY, "pure") === "full" ? "full" : "pure",
 				width: clampWidth(readStoredNumber(BROWSER_WIDTH_KEY, defaultWidth(), 360, 2000)),
+				height: clampHeight(readStoredNumber(BROWSER_HEIGHT_KEY, defaultHeight(), 220, 1600)),
+				mobileFull: false,
 				available: false,
 				browserUrl: "",
 				customUrl: readStoredString(BROWSER_URL_KEY, ""),
@@ -4605,23 +4669,36 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 			let pollTimer = null;
 			let started = false;
 			let inFlight = false;
+			let layoutNotifyRaf = 0;
 
 			const emit = () => {
 				for (const fn of listeners) fn();
+			};
+			const notifyLayout = () => {
+				if (layoutNotifyRaf) return;
+				layoutNotifyRaf = requestAnimationFrame(() => {
+					layoutNotifyRaf = 0;
+					window.dispatchEvent(new Event("resize"));
+				});
 			};
 			const syncDom = () => {
 				const root = document.documentElement;
 				if (state.open) {
 					root.dataset.ccBrowserOpen = "1";
 					root.style.setProperty("--cc-browser-w", `${clampWidth(state.width)}px`);
+					root.style.setProperty("--cc-browser-h", `${clampHeight(state.height)}px`);
+					if (state.mobileFull) root.dataset.ccBrowserFs = "1";
+					else delete root.dataset.ccBrowserFs;
 				} else {
 					delete root.dataset.ccBrowserOpen;
+					delete root.dataset.ccBrowserFs;
 				}
 			};
-			const patch = (next) => {
+			const patch = (next, relayout = false) => {
 				state = { ...state, ...next };
 				syncDom();
 				emit();
+				if (relayout) notifyLayout();
 			};
 
 			const refresh = async () => {
@@ -4677,7 +4754,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				get() { return state; },
 				refresh,
 				setOpen(open) {
-					patch({ open: Boolean(open) });
+					patch({ open: Boolean(open), ...(open ? {} : { mobileFull: false }) }, true);
 					if (open) refresh();
 					schedulePoll();
 				},
@@ -4697,7 +4774,24 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				setWidth(width) {
 					const clamped = clampWidth(width);
 					try { localStorage.setItem(BROWSER_WIDTH_KEY, String(clamped)); } catch { /* ignore */ }
-					patch({ width: clamped });
+					patch({ width: clamped }, true);
+				},
+				previewHeight(height) {
+					const clamped = clampHeight(height);
+					document.documentElement.style.setProperty("--cc-browser-h", `${clamped}px`);
+					notifyLayout();
+					return clamped;
+				},
+				setHeight(height) {
+					const clamped = clampHeight(height);
+					try { localStorage.setItem(BROWSER_HEIGHT_KEY, String(clamped)); } catch { /* ignore */ }
+					patch({ height: clamped }, true);
+				},
+				setMobileFull(full) {
+					patch({ mobileFull: Boolean(full) }, true);
+				},
+				toggleMobileFull() {
+					patch({ mobileFull: !state.mobileFull }, true);
 				},
 				setActivePort(port) {
 					patch({ activePort: port });
@@ -4951,14 +5045,27 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				if (typeof cleanupResizeRef.current === "function") cleanupResizeRef.current();
 			}, []);
 
+			const [isStacked, setIsStacked] = useState(() => (typeof matchMedia === "function" ? matchMedia("(max-width: 899px)").matches : false));
+			const touchRef = useRef(null);
+			const lastTouchAtRef = useRef(0);
+
+			useEffect(() => {
+				if (typeof matchMedia !== "function") return void 0;
+				const mq = matchMedia("(max-width: 899px)");
+				const sync = () => setIsStacked(mq.matches);
+				sync();
+				mq.addEventListener("change", sync);
+				return () => mq.removeEventListener("change", sync);
+			}, []);
+
 			const syncViewport = useCallback((force = false) => {
 				if (!b.open || b.mode !== "pure" || !activeSession?.port || activeSession.engine === "lightpanda") return;
 				if (!force && draggingRef.current) return;
 				const stageEl = stageRef.current;
 				if (!stageEl) return;
 				const rect = stageEl.getBoundingClientRect();
-				const w = Math.max(360, Math.min(2560, Math.round(rect.width)));
-				const h = Math.max(360, Math.min(2160, Math.round(rect.height)));
+				const w = Math.max(320, Math.min(2560, Math.round(rect.width)));
+				const h = Math.max(200, Math.min(2160, Math.round(rect.height)));
 				const prev = lastSyncedVpRef.current;
 				if (!force && prev.port === activeSession.port && Math.abs(prev.w - w) < 14 && Math.abs(prev.h - h) < 14) return;
 				lastSyncedVpRef.current = { port: activeSession.port, w, h };
@@ -4975,7 +5082,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				}).catch(() => {});
 			}, [b.open, b.mode, activeSession?.port, activeSession?.session, activeSession?.engine]);
 
-			// 随右侧分屏大小或浏览器窗口缩放实时等比贴合画布，并在停止缩放后自动重排 Chrome 视口
+			// 随分屏大小（桌面左右/移动上下/全屏）实时等比贴合画布，并在停止缩放后自动重排 Chrome 视口
 			useEffect(() => {
 				if (!b.open || b.mode !== "pure" || !activeSession?.port || activeSession.engine === "lightpanda") return void 0;
 				const stageEl = stageRef.current;
@@ -4998,29 +5105,34 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					clearTimeout(vpTimerRef.current);
 					if (ro) ro.disconnect();
 				};
-			}, [b.open, b.mode, activeSession?.port, activeSession?.engine, syncViewport, fitCanvasToStage]);
+			}, [b.open, b.mode, b.mobileFull, isStacked, activeSession?.port, activeSession?.engine, syncViewport, fitCanvasToStage]);
 
 			const onStartResize = useCallback((event) => {
-				if (event.button !== 0) return;
+				if (event.pointerType === "mouse" && event.button !== 0) return;
 				event.preventDefault();
 				event.stopPropagation();
 				if (typeof cleanupResizeRef.current === "function") cleanupResizeRef.current();
 
+				const vertical = isStacked;
 				const resizerEl = event.currentTarget;
 				const pointerId = event.pointerId;
 				try { resizerEl?.setPointerCapture?.(pointerId); } catch { /* ignore */ }
 
 				draggingRef.current = true;
 				document.documentElement.dataset.ccBrowserDragging = "1";
-				let latestW = browserPanelStore.get().width;
-				let pendingX = null;
+				let latestSize = vertical ? browserPanelStore.get().height : browserPanelStore.get().width;
+				let pendingPos = null;
 				let rafId = 0;
 				let finished = false;
 
+				const applyPreview = (pos) => (vertical
+					? browserPanelStore.previewHeight(pos)
+					: browserPanelStore.previewWidth(window.innerWidth - pos));
+
 				const flush = () => {
 					rafId = 0;
-					if (finished || pendingX === null) return;
-					latestW = browserPanelStore.previewWidth(window.innerWidth - pendingX);
+					if (finished || pendingPos === null) return;
+					latestSize = applyPreview(pendingPos);
 					fitCanvasToStage();
 				};
 
@@ -5032,8 +5144,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 						cancelAnimationFrame(rafId);
 						rafId = 0;
 					}
-					if (pendingX !== null && persist) {
-						latestW = browserPanelStore.previewWidth(window.innerWidth - pendingX);
+					if (pendingPos !== null && persist) {
+						latestSize = applyPreview(pendingPos);
 					}
 					delete document.documentElement.dataset.ccBrowserDragging;
 					window.removeEventListener("pointermove", onMove, true);
@@ -5046,7 +5158,10 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 						if (resizerEl?.hasPointerCapture?.(pointerId)) resizerEl.releasePointerCapture(pointerId);
 					} catch { /* ignore */ }
 					cleanupResizeRef.current = null;
-					if (persist) browserPanelStore.setWidth(latestW);
+					if (persist) {
+						if (vertical) browserPanelStore.setHeight(latestSize);
+						else browserPanelStore.setWidth(latestSize);
+					}
 					fitCanvasToStage();
 					clearTimeout(vpTimerRef.current);
 					vpTimerRef.current = setTimeout(() => syncViewport(true), 60);
@@ -5059,7 +5174,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 						finish(true);
 						return;
 					}
-					pendingX = e.clientX;
+					pendingPos = vertical ? e.clientY : e.clientX;
 					if (!rafId) rafId = requestAnimationFrame(flush);
 				};
 				const onUp = () => finish(true);
@@ -5075,16 +5190,22 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				window.addEventListener("blur", onBlur);
 				window.addEventListener("keydown", onKey, true);
 				resizerEl?.addEventListener?.("lostpointercapture", onUp);
-			}, [syncViewport, fitCanvasToStage]);
+			}, [isStacked, syncViewport, fitCanvasToStage]);
 
 			const isWidePane = typeof window !== "undefined" && b.width >= Math.round(window.innerWidth * 0.54);
-			const toggleWidePane = useCallback(() => {
+			const toggleExpandPane = useCallback(() => {
+				if (isStacked) {
+					browserPanelStore.toggleMobileFull();
+					clearTimeout(vpTimerRef.current);
+					vpTimerRef.current = setTimeout(() => syncViewport(true), 220);
+					return;
+				}
 				const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
 				const target = isWidePane ? Math.round(vw * 0.44) : Math.round(vw * 0.64);
 				browserPanelStore.setWidth(target);
 				clearTimeout(vpTimerRef.current);
 				vpTimerRef.current = setTimeout(() => syncViewport(true), 220);
-			}, [isWidePane, syncViewport]);
+			}, [isStacked, isWidePane, syncViewport]);
 
 			const stopPaneEvent = useCallback((event) => {
 				event.stopPropagation();
@@ -5097,11 +5218,11 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					? h("iframe", { key: `${effectiveUrl}-${iframeKey}`, className: "cc-browser-iframe", src: effectiveUrl, title: "Pod 实时浏览器控制台", allow: "clipboard-read; clipboard-write" })
 					: h("div", { className: "cc-browser-empty" },
 						h("h4", null, "尚未配置浏览器访问地址"),
-						h("p", null, "点右上角齿轮填写你的浏览器面板域名（如 https://surf.example.com），即可在右侧分屏内无缝查看与接管。")))
+						h("p", null, "点右上角齿轮填写你的浏览器面板域名（如 https://surf.example.com），即可在分屏内无缝查看与接管。")))
 				: (!effectiveUrl
 					? h("div", { className: "cc-browser-empty" },
 						h("h4", null, "尚未配置浏览器画面地址"),
-						h("p", null, "填写浏览器面板地址后，即可在此实时预览画面并用鼠标键盘接管登录、扫码或验证码。"),
+						h("p", null, "填写浏览器面板地址后，即可在此实时预览画面并用鼠标键盘或触屏接管操作。"),
 						h("form", {
 							className: "cc-browser-quickform",
 							onSubmit: (e) => {
@@ -5131,16 +5252,110 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 								className: "cc-browser-canvas",
 								tabIndex: 0,
 								style: hasFrame ? void 0 : { opacity: 0.01 },
+								onTouchStart: (e) => {
+									if (e.touches.length !== 1) {
+										touchRef.current = null;
+										return;
+									}
+									const t = e.touches[0];
+									lastTouchAtRef.current = performance.now();
+									touchRef.current = {
+										startX: t.clientX,
+										startY: t.clientY,
+										lastX: t.clientX,
+										lastY: t.clientY,
+										moved: false,
+										lastWheelAt: 0,
+										accX: 0,
+										accY: 0
+									};
+								},
+								onTouchMove: (e) => {
+									const st = touchRef.current;
+									if (!st || e.touches.length !== 1) return;
+									const t = e.touches[0];
+									const dx = st.lastX - t.clientX;
+									const dy = st.lastY - t.clientY;
+									st.lastX = t.clientX;
+									st.lastY = t.clientY;
+									if (!st.moved && Math.hypot(t.clientX - st.startX, t.clientY - st.startY) >= 8) {
+										st.moved = true;
+									}
+									if (!st.moved) return;
+									e.preventDefault();
+									st.accX += dx;
+									st.accY += dy;
+									const now = performance.now();
+									if (now - st.lastWheelAt < 24) return;
+									const pt = coordsOf(t);
+									if (!pt) return;
+									const sendDx = Math.round(st.accX * 1.4);
+									const sendDy = Math.round(st.accY * 1.4);
+									st.accX = 0;
+									st.accY = 0;
+									st.lastWheelAt = now;
+									if (sendDx === 0 && sendDy === 0) return;
+									sendWs({
+										type: "input_mouse",
+										eventType: "mouseWheel",
+										x: pt.x,
+										y: pt.y,
+										button: "none",
+										clickCount: 0,
+										deltaX: sendDx,
+										deltaY: sendDy,
+										modifiers: 0
+									});
+								},
+								onTouchEnd: (e) => {
+									const st = touchRef.current;
+									touchRef.current = null;
+									lastTouchAtRef.current = performance.now();
+									if (!st) return;
+									const t = e.changedTouches?.[0];
+									if (!t) return;
+									const pt = coordsOf(t);
+									if (!pt) return;
+									if (st.moved) {
+										const remDx = Math.round(st.accX * 1.4);
+										const remDy = Math.round(st.accY * 1.4);
+										if (remDx !== 0 || remDy !== 0) {
+											sendWs({
+												type: "input_mouse",
+												eventType: "mouseWheel",
+												x: pt.x,
+												y: pt.y,
+												button: "none",
+												clickCount: 0,
+												deltaX: remDx,
+												deltaY: remDy,
+												modifiers: 0
+											});
+										}
+										return;
+									}
+									e.preventDefault();
+									canvasRef.current?.focus();
+									sendWs({ type: "input_mouse", eventType: "mouseMoved", x: pt.x, y: pt.y, button: "none", buttons: 0, clickCount: 0, modifiers: 0 });
+									sendWs({ type: "input_mouse", eventType: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1, modifiers: 0 });
+									sendWs({ type: "input_mouse", eventType: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1, modifiers: 0 });
+								},
+								onTouchCancel: () => {
+									touchRef.current = null;
+								},
 								onMouseDown: (e) => {
+									if (performance.now() - lastTouchAtRef.current < 450) return;
 									e.preventDefault();
 									canvasRef.current?.focus();
 									sendMouse("mousePressed", e);
 								},
 								onMouseUp: (e) => {
+									if (performance.now() - lastTouchAtRef.current < 450) return;
 									e.preventDefault();
 									sendMouse("mouseReleased", e);
 								},
 								onMouseMove: (e) => {
+									if (performance.now() - lastTouchAtRef.current < 450) return;
 									const now = performance.now();
 									if (now - lastMoveRef.current < 32 && e.buttons === 0) return;
 									lastMoveRef.current = now;
@@ -5199,7 +5414,19 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 							}),
 							!hasFrame ? h("div", { className: "cc-browser-empty", style: { position: "absolute", pointerEvents: "none" } },
 								h("h4", null, wsLive ? "正在加载实时画面…" : "正在连接浏览器实时流…"),
-								h("p", null, activeSession.engine === "lightpanda" ? "当前会话使用无头 Lightpanda 引擎（无图形界面），需视觉接管请切 Chrome 会话。" : "连接成功后可直接点击、滚动、打字或扫码登录。")) : null)));
+								h("p", null, activeSession.engine === "lightpanda" ? "当前会话使用无头 Lightpanda 引擎（无图形界面），需视觉接管请切 Chrome 会话。" : "连接成功后可直接点击、滑动滚屏、打字或扫码登录。")) : null)));
+
+			const expandLabel = isStacked
+				? (b.mobileFull ? "退回上下分屏" : "浏览器全屏显示")
+				: (isWidePane ? "恢复标准分屏宽度" : "扩宽浏览器分屏");
+			const isExpanded = isStacked ? b.mobileFull : isWidePane;
+			const footHint = actionErr
+				? `提示：${actionErr}`
+				: (b.mode === "pure" && activeSession
+					? (isStacked
+						? (b.mobileFull ? "单指轻点交互 / 上下滑动滚屏 · 点右上角退回上下分屏" : "上下拖底边调高度 · 单指滑动滚网页 · 右上角可切全屏")
+						: "拖动左边缘可调宽度 · 网页自动适配当前分屏尺寸")
+					: (isStacked ? "上方浏览器 · 下方 Pod 对话" : "左侧对话 · 右侧同步看浏览器"));
 
 			const pane = h("aside", {
 				className: "cc-browser-pane",
@@ -5212,7 +5439,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				onKeyDown: stopPaneEvent,
 				onKeyUp: stopPaneEvent
 			},
-				h("div", { className: "cc-browser-resizer", title: "拖动调整浏览器宽度", onPointerDown: onStartResize }),
+				h("div", { className: "cc-browser-resizer", title: isStacked ? "上下拖动调整浏览器高度" : "拖动调整浏览器宽度", onPointerDown: onStartResize }),
 				h("div", { className: "cc-browser-bar" },
 					h("span", { className: "cc-browser-title" }, "Surf 浏览器"),
 					h("span", { className: "cc-browser-live-pill", "data-live": (b.mode === "full" ? (effectiveUrl ? "1" : "0") : (wsLive ? "1" : "0")) },
@@ -5222,12 +5449,14 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 						h("button", { type: "button", role: "tab", "aria-selected": b.mode === "full", "data-on": b.mode === "full" ? "1" : "0", onClick: () => browserPanelStore.setMode("full") }, "完整面板")),
 					h("button", {
 						type: "button", className: "cc-browser-iconbtn",
-						title: isWidePane ? "恢复标准分屏宽度" : "扩宽浏览器分屏",
-						"aria-label": isWidePane ? "恢复标准分屏宽度" : "扩宽浏览器分屏",
-						onClick: toggleWidePane
+						title: expandLabel,
+						"aria-label": expandLabel,
+						onClick: toggleExpandPane
 					}, h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
-						isWidePane
-							? h("path", { d: "M4 12h16M15 7l5 5-5 5M9 7l-5 5 5 5" })
+						isExpanded
+							? (isStacked
+								? h("path", { d: "M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" })
+								: h("path", { d: "M4 12h16M15 7l5 5-5 5M9 7l-5 5 5 5" }))
 							: h("path", { d: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" }))),
 					h("button", {
 						type: "button", className: "cc-browser-iconbtn", title: "配置浏览器面板地址", "aria-label": "配置浏览器面板地址",
@@ -5282,8 +5511,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					h("button", { type: "button", className: "cc-browser-foot-btn", onClick: () => setIframeKey((k) => k + 1) }, "刷新面板")) : null),
 				h("div", { ref: stageRef, className: "cc-browser-stage" }, stage),
 				h("div", { className: "cc-browser-foot" },
-					h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
-						actionErr ? `提示：${actionErr}` : (b.mode === "pure" && activeSession ? "拖动左边缘可调宽度 · 网页自动适配当前分屏尺寸" : "左侧对话 · 右侧同步看浏览器")),
+					h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, footHint),
 					activeSession ? h("button", {
 						type: "button", className: "cc-browser-foot-btn", disabled: busy,
 						onClick: () => runAction("close")

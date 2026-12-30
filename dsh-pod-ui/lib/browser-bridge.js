@@ -108,8 +108,8 @@ export async function execBrowserAction(resolved, { action, session = "", url = 
 	} else if (act === "viewport") {
 		const w = Math.round(Number(width));
 		const h = Math.round(Number(height));
-		if (!Number.isFinite(w) || !Number.isFinite(h) || w < 320 || w > 2560 || h < 320 || h > 2160) {
-			return { ok: false, status: 400, error: "视口尺寸超出安全范围（宽 320–2560，高 320–2160）" };
+		if (!Number.isFinite(w) || !Number.isFinite(h) || w < 320 || w > 2560 || h < 200 || h > 2160) {
+			return { ok: false, status: 400, error: "视口尺寸超出安全范围（宽 320–2560，高 200–2160）" };
 		}
 		args.push("set", "viewport", String(w), String(h));
 	} else {
