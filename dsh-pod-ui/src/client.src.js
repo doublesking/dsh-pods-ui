@@ -2212,21 +2212,28 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-guide-checks { backgro
 	}
 	html[data-cc-browser-dragging="1"] #root,
 	html[data-cc-browser-dragging="1"] .cc-browser-pane { transition: none !important; user-select: none !important; }
+	html[data-cc-browser-dragging="1"] .cc-browser-pane { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 	html[data-cc-browser-dragging="1"] body { cursor: col-resize !important; user-select: none !important; }
 	html[data-cc-browser-dragging="1"] :is(.cc-browser-iframe, .cc-browser-canvas) { pointer-events: none !important; }
 }
 
+.cc-browser-ime-proxy {
+	position: absolute; left: 8px; top: 8px; width: 2px; height: 2px;
+	opacity: 0; border: 0; padding: 0; margin: 0; background: transparent; color: transparent;
+	pointer-events: none; font-size: 16px;
+}
+
 .cc-browser-pane {
 	position: fixed; top: 0; right: 0; bottom: 0; width: var(--cc-browser-w, 560px); z-index: 42;
-	display: flex; flex-direction: column; overflow: hidden;
-	background: linear-gradient(160deg, rgba(250, 252, 255, .86), rgba(242, 248, 252, .84));
-	backdrop-filter: blur(22px) saturate(155%); -webkit-backdrop-filter: blur(22px) saturate(155%);
+	display: flex; flex-direction: column; overflow: hidden; contain: layout style paint;
+	background: linear-gradient(160deg, rgba(250, 252, 255, .92), rgba(242, 248, 252, .90));
+	backdrop-filter: blur(18px) saturate(145%); -webkit-backdrop-filter: blur(18px) saturate(145%);
 	border-left: 1px solid rgba(20, 163, 168, .22);
 	box-shadow: -14px 0 38px -18px rgba(15, 23, 42, .22);
 	color: #18202c;
 }
 [data-ds-dark-theme] .cc-browser-pane {
-	background: linear-gradient(160deg, rgba(16, 18, 26, .92), rgba(12, 15, 22, .92));
+	background: linear-gradient(160deg, rgba(16, 18, 26, .95), rgba(12, 15, 22, .95));
 	border-left-color: rgba(92, 225, 230, .20);
 	box-shadow: -18px 0 46px -16px rgba(0, 0, 0, .68);
 	color: #e8ecf5;
@@ -2366,11 +2373,16 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 		width: 100vw !important;
 		max-width: 100vw !important;
 		height: calc(var(--cc-vvh, 100dvh) - var(--cc-browser-h, 46dvh)) !important;
-		transition: top .18s cubic-bezier(.22, 1, .36, 1), height .18s cubic-bezier(.22, 1, .36, 1);
+		transition: top .16s cubic-bezier(.22, 1, .36, 1), height .16s cubic-bezier(.22, 1, .36, 1);
+	}
+	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] #root,
+	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] .cc-browser-pane,
+	html[data-cc-keyboard] #root,
+	html[data-cc-keyboard] .cc-browser-pane {
+		transition: none !important;
 	}
 	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] #root,
 	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] .cc-browser-pane {
-		transition: none !important;
 		user-select: none !important;
 	}
 	html[data-cc-browser-open="1"][data-cc-browser-dragging="1"] :is(.cc-browser-iframe, .cc-browser-canvas) {
@@ -2383,13 +2395,17 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 		z-index: 44;
 		border-left: 0;
 		border-bottom: 1px solid rgba(20, 163, 168, .26);
-		box-shadow: 0 10px 28px -14px rgba(15, 23, 42, .24);
+		box-shadow: 0 8px 22px -12px rgba(15, 23, 42, .22);
+		backdrop-filter: none !important;
+		-webkit-backdrop-filter: none !important;
+		background: #f5f9fc;
 		padding-top: env(safe-area-inset-top, 0px);
-		transition: height .18s cubic-bezier(.22, 1, .36, 1);
+		transition: height .16s cubic-bezier(.22, 1, .36, 1);
 	}
 	[data-ds-dark-theme] .cc-browser-pane {
+		background: #10131b;
 		border-bottom-color: rgba(92, 225, 230, .22);
-		box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .68);
+		box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .65);
 	}
 	.cc-browser-foot { padding-bottom: 14px; }
 	.cc-browser-resizer {
@@ -2991,7 +3007,9 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					if (!document.hidden) refresh();
 				});
 				window.addEventListener("resize", () => {
-					if (state.open) syncDom();
+					if (state.open && !document.documentElement.dataset.ccBrowserDragging && !document.documentElement.hasAttribute("data-cc-keyboard")) {
+						syncDom();
+					}
 				});
 			};
 
@@ -3029,7 +3047,6 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				previewHeight(height) {
 					const clamped = clampHeight(height);
 					document.documentElement.style.setProperty("--cc-browser-h", `${clamped}px`);
-					notifyLayout();
 					return clamped;
 				},
 				setHeight(height) {
@@ -3298,6 +3315,12 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 			const [isStacked, setIsStacked] = useState(() => (typeof matchMedia === "function" ? matchMedia("(max-width: 899px)").matches : false));
 			const touchRef = useRef(null);
 			const lastTouchAtRef = useRef(0);
+			const imeProxyRef = useRef(null);
+			const imeBarInputRef = useRef(null);
+			const imeComposingRef = useRef(false);
+			const [imeOpen, setImeOpen] = useState(false);
+			const [imeDraft, setImeDraft] = useState("");
+			const [imeSending, setImeSending] = useState(false);
 
 			useEffect(() => {
 				if (typeof matchMedia !== "function") return void 0;
@@ -3308,9 +3331,51 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				return () => mq.removeEventListener("change", sync);
 			}, []);
 
+			const sendInsertText = useCallback(async (text, submit = false) => {
+				if (!text || !activeSession?.port) return false;
+				setImeSending(true);
+				setActionErr("");
+				try {
+					const res = await fetch(POD_BROWSER_EXEC_ROUTE, {
+						method: "POST",
+						credentials: "same-origin",
+						headers: { "Content-Type": "application/json", Accept: "application/json" },
+						body: JSON.stringify({
+							action: "inserttext",
+							session: activeSession.session || "",
+							text,
+							submit: Boolean(submit)
+						})
+					});
+					const data = await res.json().catch(() => ({}));
+					if (!res.ok || data?.ok === false) {
+						setActionErr(data?.error || "发送文字失败");
+						return false;
+					}
+					return true;
+				} catch {
+					setActionErr("发送文字失败");
+					return false;
+				} finally {
+					setImeSending(false);
+				}
+			}, [activeSession?.port, activeSession?.session]);
+
+			const sendPressKey = useCallback(async (key) => {
+				if (!key || !activeSession?.port) return;
+				try {
+					await fetch(POD_BROWSER_EXEC_ROUTE, {
+						method: "POST",
+						credentials: "same-origin",
+						headers: { "Content-Type": "application/json", Accept: "application/json" },
+						body: JSON.stringify({ action: "press", session: activeSession.session || "", key })
+					});
+				} catch { /* ignore */ }
+			}, [activeSession?.port, activeSession?.session]);
+
 			const syncViewport = useCallback((force = false) => {
 				if (!b.open || b.mode !== "pure" || !activeSession?.port || activeSession.engine === "lightpanda") return;
-				if (!force && draggingRef.current) return;
+				if (!force && (draggingRef.current || document.documentElement.hasAttribute("data-cc-keyboard"))) return;
 				const stageEl = stageRef.current;
 				if (!stageEl) return;
 				const rect = stageEl.getBoundingClientRect();
@@ -3596,7 +3661,7 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 								onMouseDown: (e) => {
 									if (performance.now() - lastTouchAtRef.current < 450) return;
 									e.preventDefault();
-									canvasRef.current?.focus();
+									(imeProxyRef.current ?? canvasRef.current)?.focus({ preventScroll: true });
 									sendMouse("mousePressed", e);
 								},
 								onMouseUp: (e) => {
@@ -3659,7 +3724,71 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 									const text = e.clipboardData?.getData("text");
 									if (!text) return;
 									e.preventDefault();
-									sendWs({ type: "input_keyboard", eventType: "char", key: text, code: "", text, modifiers: 0 });
+									sendInsertText(text, false);
+								}
+							}),
+							// 桌面端原生中文输入法透明代理框（支持系统拼音/五笔候选窗与中文粘贴）
+							h("input", {
+								ref: imeProxyRef,
+								type: "text",
+								className: "cc-browser-ime-proxy",
+								tabIndex: -1,
+								"aria-hidden": true,
+								autoComplete: "off",
+								autoCorrect: "off",
+								autoCapitalize: "off",
+								spellCheck: false,
+								onCompositionStart: () => { imeComposingRef.current = true; },
+								onCompositionEnd: (e) => {
+									imeComposingRef.current = false;
+									const text = e.data || e.currentTarget.value;
+									e.currentTarget.value = "";
+									if (text) sendInsertText(text, false);
+								},
+								onInput: (e) => {
+									if (imeComposingRef.current || e.nativeEvent?.isComposing) return;
+									const val = e.currentTarget.value;
+									e.currentTarget.value = "";
+									if (val && /[^\x00-\x7F]/.test(val)) sendInsertText(val, false);
+								},
+								onKeyDown: (e) => {
+									if (imeComposingRef.current || e.isComposing || e.key === "Process" || e.keyCode === 229) return;
+									if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && /[^\x00-\x7F]/.test(e.key)) {
+										e.preventDefault();
+										sendInsertText(e.key, false);
+										return;
+									}
+									e.preventDefault();
+									const special = BROWSER_KEY_MAP[e.key];
+									const text = special?.text ?? (e.key.length === 1 && !e.ctrlKey && !e.metaKey ? e.key : void 0);
+									sendWs({
+										type: "input_keyboard",
+										eventType: "keyDown",
+										key: e.key,
+										code: e.code,
+										...(text !== void 0 ? { text } : {}),
+										windowsVirtualKeyCode: browserKeyCode(e),
+										modifiers: browserModifiers(e)
+									});
+								},
+								onKeyUp: (e) => {
+									if (imeComposingRef.current || e.isComposing || e.key === "Process" || e.keyCode === 229) return;
+									e.preventDefault();
+									sendWs({
+										type: "input_keyboard",
+										eventType: "keyUp",
+										key: e.key,
+										code: e.code,
+										windowsVirtualKeyCode: browserKeyCode(e),
+										modifiers: browserModifiers(e)
+									});
+								},
+								onPaste: (e) => {
+									const text = e.clipboardData?.getData("text");
+									if (!text) return;
+									e.preventDefault();
+									e.currentTarget.value = "";
+									sendInsertText(text, false);
 								}
 							}),
 							!hasFrame ? h("div", { className: "cc-browser-empty", style: { position: "absolute", pointerEvents: "none" } },
@@ -3674,8 +3803,8 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 				? `提示：${actionErr}`
 				: (b.mode === "pure" && activeSession
 					? (isStacked
-						? (b.mobileFull ? "单指轻点交互 / 上下滑动滚屏 · 点右上角退回上下分屏" : "上下拖底边调高度 · 单指滑动滚网页 · 右上角可切全屏")
-						: "拖动左边缘可调宽度 · 网页自动适配当前分屏尺寸")
+						? (b.mobileFull ? "单指滑动滚屏 · 点右侧「输文字」可打中文" : "拖底边调高度 · 单指滚网页 · 点「输文字」打中文")
+						: "拖动左边缘可调宽度 · 支持中文输入法与粘贴")
 					: (isStacked ? "上方浏览器 · 下方 Pod 对话" : "左侧对话 · 右侧同步看浏览器"));
 
 			const pane = h("aside", {
@@ -3760,12 +3889,51 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 					h("span", { style: { fontSize: "12px", opacity: 0.72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 } }, effectiveUrl),
 					h("button", { type: "button", className: "cc-browser-foot-btn", onClick: () => setIframeKey((k) => k + 1) }, "刷新面板")) : null),
 				h("div", { ref: stageRef, className: "cc-browser-stage" }, stage),
+				b.mode === "pure" && activeSession && imeOpen ? h("form", {
+					className: "cc-browser-subbar",
+					style: { borderTop: "1px solid rgba(20, 163, 168, .18)", borderBottom: 0 },
+					onSubmit: async (e) => {
+						e.preventDefault();
+						if (!imeDraft) return;
+						const ok = await sendInsertText(imeDraft, true);
+						if (ok) setImeDraft("");
+					}
+				},
+					h("input", {
+						ref: imeBarInputRef,
+						className: "cc-browser-url",
+						style: { fontFamily: "inherit", fontSize: "13px" },
+						type: "text",
+						value: imeDraft,
+						placeholder: "点网页输入框后在此输入中文，回车发送并提交…",
+						onChange: (e) => setImeDraft(e.target.value)
+					}),
+					h("button", {
+						type: "button", className: "cc-browser-foot-btn", disabled: imeSending || !imeDraft,
+						onClick: async () => {
+							const ok = await sendInsertText(imeDraft, false);
+							if (ok) setImeDraft("");
+						}
+					}, "填入"),
+					h("button", { type: "submit", className: "cc-browser-foot-btn", disabled: imeSending || !imeDraft }, "发送↵"),
+					h("button", { type: "button", className: "cc-browser-foot-btn", title: "发送退格键", onClick: () => sendPressKey("Backspace") }, "⌫")) : null,
 				h("div", { className: "cc-browser-foot" },
 					h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, footHint),
-					activeSession ? h("button", {
-						type: "button", className: "cc-browser-foot-btn", disabled: busy,
-						onClick: () => runAction("close")
-					}, "关闭浏览器") : null));
+					h("span", { style: { display: "inline-flex", alignItems: "center", gap: "6px", flex: "none" } },
+						b.mode === "pure" && activeSession ? h("button", {
+							type: "button", className: "cc-browser-foot-btn",
+							onClick: () => {
+								setImeOpen((v) => {
+									const next = !v;
+									if (next) setTimeout(() => imeBarInputRef.current?.focus(), 30);
+									return next;
+								});
+							}
+						}, imeOpen ? "收起输入" : "输文字") : null,
+						activeSession ? h("button", {
+							type: "button", className: "cc-browser-foot-btn", disabled: busy,
+							onClick: () => runAction("close")
+						}, "关闭浏览器") : null)));
 
 			return pane;
 		}

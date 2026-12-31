@@ -137,3 +137,30 @@ test("execBrowserAction: viewport forwards set viewport <w> <h>", async () => {
 	assert.equal(res.ok, true);
 	assert.deepEqual(sent, { args: ["--session", "default", "set", "viewport", "725", "880"] });
 });
+
+test("execBrowserAction: inserttext and press support Chinese text input and optional Enter submit", async () => {
+	const sent = [];
+	const mockFetch = async (_url, init) => {
+		sent.push(JSON.parse(init.body));
+		return new Response(JSON.stringify({ success: true, stdout: "ok" }), { status: 200 });
+	};
+
+	const r1 = await execBrowserAction({}, { action: "inserttext", session: "s1", text: "你好世界", submit: true }, { fetchImpl: mockFetch });
+	assert.equal(r1.ok, true);
+	assert.deepEqual(sent, [
+		{ args: ["--session", "s1", "keyboard", "inserttext", "你好世界"] },
+		{ args: ["--session", "s1", "press", "Enter"] }
+	]);
+
+	const r2 = await execBrowserAction({}, { action: "press", session: "s1", key: "Backspace" }, { fetchImpl: mockFetch });
+	assert.equal(r2.ok, true);
+	assert.deepEqual(sent[2], { args: ["--session", "s1", "press", "Backspace"] });
+
+	const badText = await execBrowserAction({}, { action: "inserttext", text: "" }, { fetchImpl: mockFetch });
+	assert.equal(badText.ok, false);
+	assert.equal(badText.status, 400);
+
+	const badKey = await execBrowserAction({}, { action: "press", key: "Control+Alt+Delete" }, { fetchImpl: mockFetch });
+	assert.equal(badKey.ok, false);
+	assert.equal(badKey.status, 400);
+});

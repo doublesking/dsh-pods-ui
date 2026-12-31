@@ -3,7 +3,8 @@
  * - 只读查询本机 127.0.0.1:<port> 上的活跃浏览器会话与当前标签页信息（避免前端跨域与未鉴权暴露）；
  * - 转发严格白名单化的安全浏览器导航动作（back / forward / reload / open / close），禁止内网/本地 SSRF。
  */
-const ALLOWED_ACTIONS = new Set(["back", "forward", "reload", "open", "close", "viewport"]);
+const ALLOWED_ACTIONS = new Set(["back", "forward", "reload", "open", "close", "viewport", "inserttext", "press"]);
+const ALLOWED_PRESS_KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 const SESSION_NAME_RE = /^[a-zA-Z0-9._-]{1,64}$/;
 const PRIVATE_OR_LOCAL_HOST_RE = /^(?:localhost|127\.|0\.0\.0\.0|\[::1\]|::1|169\.254\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/i;
 
@@ -88,8 +89,30 @@ export async function getBrowserStatus(resolved, { fetchImpl = fetch, timeoutMs 
 	}
 }
 
-/** 通过本机 agent-browser 面板执行严格白名单化的安全导航与视口适配操作。 */
-export async function execBrowserAction(resolved, { action, session = "", url = "", width, height } = {}, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+async function postDashboardExec(origin, args, { fetchImpl, timeoutMs }) {
+	const res = await fetchImpl(`${origin}/api/exec`, {
+		method: "POST",
+		headers: {
+			Origin: origin,
+			"Content-Type": "application/json",
+			Accept: "application/json"
+		},
+		body: JSON.stringify({ args }),
+		signal: AbortSignal.timeout(timeoutMs)
+	});
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok || data?.success === false) {
+		return {
+			ok: false,
+			status: res.ok ? 400 : res.status,
+			error: String(data?.stderr || data?.error || `HTTP ${res.status}`)
+		};
+	}
+	return { ok: true, status: 200, stdout: typeof data?.stdout === "string" ? data.stdout : "" };
+}
+
+/** 通过本机 agent-browser 面板执行严格白名单化的安全导航、视口适配与中文文本输入操作。 */
+export async function execBrowserAction(resolved, { action, session = "", url = "", width, height, text = "", key = "", submit = false } = {}, { fetchImpl = fetch, timeoutMs = 15000 } = {}) {
 	const act = typeof action === "string" ? action.trim().toLowerCase() : "";
 	if (!ALLOWED_ACTIONS.has(act)) {
 		return { ok: false, status: 400, error: "不支持的浏览器操作" };
@@ -99,8 +122,8 @@ export async function execBrowserAction(resolved, { action, session = "", url = 
 		return { ok: false, status: 400, error: "无效的会话名" };
 	}
 
-	const args = [];
-	if (cleanSession) args.push("--session", cleanSession);
+	const prefix = cleanSession ? ["--session", cleanSession] : [];
+	const args = [...prefix];
 	if (act === "open") {
 		const safeUrl = normalizeNavigateUrl(url);
 		if (!safeUrl) return { ok: false, status: 400, error: "仅支持打开公网 http(s) 地址" };
@@ -112,31 +135,29 @@ export async function execBrowserAction(resolved, { action, session = "", url = 
 			return { ok: false, status: 400, error: "视口尺寸超出安全范围（宽 320–2560，高 200–2160）" };
 		}
 		args.push("set", "viewport", String(w), String(h));
+	} else if (act === "inserttext") {
+		if (typeof text !== "string" || text.length === 0 || text.length > 2000) {
+			return { ok: false, status: 400, error: "输入文本须为 1–2000 字符" };
+		}
+		args.push("keyboard", "inserttext", text);
+	} else if (act === "press") {
+		const cleanKey = typeof key === "string" ? key.trim() : "";
+		if (!ALLOWED_PRESS_KEYS.has(cleanKey)) {
+			return { ok: false, status: 400, error: "不支持的快捷按键" };
+		}
+		args.push("press", cleanKey);
 	} else {
 		args.push(act);
 	}
 
 	const origin = baseOrigin(resolved);
 	try {
-		const res = await fetchImpl(`${origin}/api/exec`, {
-			method: "POST",
-			headers: {
-				Origin: origin,
-				"Content-Type": "application/json",
-				Accept: "application/json"
-			},
-			body: JSON.stringify({ args }),
-			signal: AbortSignal.timeout(timeoutMs)
-		});
-		const data = await res.json().catch(() => ({}));
-		if (!res.ok || data?.success === false) {
-			return {
-				ok: false,
-				status: res.ok ? 400 : res.status,
-				error: String(data?.stderr || data?.error || `HTTP ${res.status}`)
-			};
+		const first = await postDashboardExec(origin, args, { fetchImpl, timeoutMs });
+		if (!first.ok) return first;
+		if (act === "inserttext" && submit === true) {
+			return await postDashboardExec(origin, [...prefix, "press", "Enter"], { fetchImpl, timeoutMs });
 		}
-		return { ok: true, status: 200, stdout: typeof data?.stdout === "string" ? data.stdout : "" };
+		return first;
 	} catch (error) {
 		return { ok: false, status: 502, error: `本机浏览器面板不可达：${String(error?.message ?? error)}` };
 	}
