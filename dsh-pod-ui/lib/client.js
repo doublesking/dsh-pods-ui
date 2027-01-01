@@ -2511,7 +2511,7 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 [data-ds-dark-theme] .cc-guide-mascot { filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .52)); }
 .cc-guide-body {
 	position: relative; z-index: 1;
-	width: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box;
+	width: 100%; min-height: 0; overflow: hidden; box-sizing: border-box;
 	display: flex; flex-direction: column; gap: 11px;
 	padding: 18px 20px 15px; text-align: left;
 	border-radius: 24px; corner-shape: round !important;
@@ -2525,6 +2525,10 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 		0 20px 48px -22px rgba(20, 30, 80, .34),
 		0 0 24px -12px color-mix(in srgb, var(--cc-guide-accent) 34%, transparent),
 		0 1px 0 rgba(255, 255, 255, .92) inset;
+}
+.cc-guide-scroll {
+	flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+	display: flex; flex-direction: column; gap: 11px;
 }
 [data-ds-dark-theme] .cc-guide { color: #f0eff6; --cc-guide-accent: var(--cc-accent, #8194ff); }
 [data-ds-dark-theme] .cc-guide-body {
@@ -2618,6 +2622,7 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 }
 .cc-guide-step-text { min-width: 0; flex: 1; }
 .cc-guide-actions {
+	flex: none;
 	display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
 	padding-top: 12px;
 	border-top: 1px solid color-mix(in srgb, var(--cc-guide-accent) 12%, rgba(20, 30, 80, .07));
@@ -2664,13 +2669,26 @@ html[data-cc-booting] .cc-guide { visibility: hidden !important; pointer-events:
 	box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--cc-guide-accent) 95%, transparent), 0 1px 0 rgba(255, 255, 255, .34) inset;
 }
 .cc-guide-actions .cc-guide-go svg { width: 14px; height: 14px; flex: none; }
+.cc-guide[data-compact="1"] .cc-guide-body { padding: 13px 16px 11px; gap: 8px; border-radius: 20px; }
+.cc-guide[data-compact="1"] .cc-guide-scroll { gap: 7px; }
+.cc-guide[data-compact="1"] .cc-guide-head { gap: 9px; }
+.cc-guide[data-compact="1"] .cc-guide-head .cc-av { width: 32px; height: 32px; }
+.cc-guide[data-compact="1"] .cc-guide-title { font-size: 14.5px; }
+.cc-guide[data-compact="1"] .cc-guide-say { font-size: 12px; line-height: 1.42; }
+.cc-guide[data-compact="1"] .cc-guide-checks { padding: 6px 10px; gap: 4px; border-radius: 12px; }
+.cc-guide[data-compact="1"] .cc-guide-check { min-height: 20px; font-size: 12px; }
+.cc-guide[data-compact="1"] .cc-guide-steps { gap: 4px; }
+.cc-guide[data-compact="1"] .cc-guide-step { font-size: 12px; line-height: 1.4; gap: 7px; }
+.cc-guide[data-compact="1"] .cc-guide-actions { padding-top: 8px; }
+.cc-guide[data-compact="1"] .cc-guide-actions button { min-height: 30px; padding: 5px 12px; font-size: 12px; }
 @media (max-width: 520px) {
 	.cc-guide-mascot { max-height: 84px; margin-bottom: -1px; }
-	.cc-guide-body { padding: 15px 14px 12px; gap: 10px; border-radius: 20px; }
+	.cc-guide-body { padding: 14px 14px 11px; gap: 9px; border-radius: 20px; }
+	.cc-guide-scroll { gap: 8px; }
 	.cc-guide-head { gap: 10px; }
 	.cc-guide-head .cc-av { width: 34px; height: 34px; }
 	.cc-guide-check { flex-wrap: wrap; gap: 6px; }
-	.cc-guide-actions button { min-height: 36px; }
+	.cc-guide-actions button { min-height: 34px; }
 }
 @keyframes cc-guide-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cc-guide { animation: none; } }
@@ -8882,37 +8900,40 @@ html[data-cc-skin="classic"] body[data-ds-dark-theme] .cc-browser-pane { backgro
 			};
 			const isMain = name === MAIN_TITLE;
 			const accent = isMain ? null : MODULE_LOOKS[name]?.color ?? null;
-			const compactViewport = window.innerWidth <= 560 || window.innerHeight <= 680;
-			const mascotPx = compactViewport ? 84 : 108;
 			const maxWidth = window.innerWidth <= 560 ? Math.max(260, window.innerWidth - 20) : 520;
 			const width = Math.round(Math.min(rect.width, maxWidth));
 			const left = Math.round(rect.left + Math.max(0, (rect.width - width) / 2));
-			const bottom = Math.round(window.innerHeight - rect.top + (compactViewport ? 10 : 14));
-			const room = Math.max(Math.round(rect.top - 18), 160);
-			const showMascot = room >= mascotPx + 185;
+			const rawRoom = Math.round(rect.top - 14);
+			const compact = rawRoom < 450 || window.innerWidth <= 560 || window.innerHeight <= 720;
+			const gapToCard = compact ? 8 : 14;
+			const bottom = Math.round(window.innerHeight - rect.top + gapToCard);
+			const room = Math.max(Math.round(rect.top - gapToCard - 8), 160);
+			const mascotPx = room < 320 ? 58 : room < 400 ? 72 : room < 460 ? 86 : 108;
+			const showMascot = room >= mascotPx + 195;
 			const style = accent === null
 				? { left, bottom, width, maxHeight: room }
 				: { left, bottom, width, maxHeight: room, "--cc-guide-accent": accent };
-			return h("section", { className: "cc-guide", role: "dialog", "aria-label": `${name} 新手引导`, style },
+			return h("section", { className: "cc-guide", "data-compact": compact ? "1" : undefined, role: "dialog", "aria-label": `${name} 新手引导`, style },
 				showMascot && h("img", { className: "cc-guide-mascot", src: ASSETS[guide.portrait], alt: "星铃", height: mascotPx, draggable: false }),
 				h("div", { className: "cc-guide-body" },
-					h("div", { className: "cc-guide-head" },
-						h(SessionAvatar, { id: name, isRouter: isMain, running: false }),
-						h("div", { className: "cc-guide-intro" },
-							h("div", { className: "cc-guide-kicker" },
-								h("span", { className: "cc-guide-kicker-dot", "aria-hidden": true }),
-								`${name} · ${isMain ? "新手引导" : "模块引导"}`),
-							h("h3", { className: "cc-guide-title" }, guide.title))),
-					h("p", { className: "cc-guide-say" }, guide.say),
-					checks.length > 0 && h("div", { className: "cc-guide-checks", "aria-label": "环境与前置插件检查" },
-						checks.map((item) => h("div", { key: item.id, className: "cc-guide-check", "data-ready": item.ready || undefined },
-							h("span", { className: "cc-guide-check-main" },
-								h("span", { className: "cc-guide-check-icon" }, h(GuideCheckIcon, { ready: item.ready })),
-								h("span", { className: "cc-guide-check-name" }, item.label)),
-							h("span", { className: "cc-guide-check-hint" }, item.hint)))),
-					h("ol", { className: "cc-guide-steps" }, guide.steps.map((step, index) => h("li", { key: index, className: "cc-guide-step" },
-						h("span", { className: "cc-guide-step-num", "aria-hidden": true }, index + 1),
-						h("span", { className: "cc-guide-step-text" }, step)))),
+					h("div", { className: "cc-guide-scroll" },
+						h("div", { className: "cc-guide-head" },
+							h(SessionAvatar, { id: name, isRouter: isMain, running: false }),
+							h("div", { className: "cc-guide-intro" },
+								h("div", { className: "cc-guide-kicker" },
+									h("span", { className: "cc-guide-kicker-dot", "aria-hidden": true }),
+									`${name} · ${isMain ? "新手引导" : "模块引导"}`),
+								h("h3", { className: "cc-guide-title" }, guide.title))),
+						h("p", { className: "cc-guide-say" }, guide.say),
+						checks.length > 0 && h("div", { className: "cc-guide-checks", "aria-label": "环境与前置插件检查" },
+							checks.map((item) => h("div", { key: item.id, className: "cc-guide-check", "data-ready": item.ready || undefined },
+								h("span", { className: "cc-guide-check-main" },
+									h("span", { className: "cc-guide-check-icon" }, h(GuideCheckIcon, { ready: item.ready })),
+									h("span", { className: "cc-guide-check-name" }, item.label)),
+								h("span", { className: "cc-guide-check-hint" }, item.hint)))),
+						h("ol", { className: "cc-guide-steps" }, guide.steps.map((step, index) => h("li", { key: index, className: "cc-guide-step" },
+							h("span", { className: "cc-guide-step-num", "aria-hidden": true }, index + 1),
+							h("span", { className: "cc-guide-step-text" }, step))))),
 					h("div", { className: "cc-guide-actions" },
 						h("button", { type: "button", className: "cc-guide-later", onClick: snooze }, "以后再说"),
 						h("div", { className: "cc-guide-actions-main" },
