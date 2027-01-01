@@ -4,11 +4,11 @@
 
 **基于 [DeepSeek Harness (dsh)](https://github.com/deepseek-ai) 的单人智能体工作台：一个 Pod 主会话统筹，一组常驻模块分工，Worker 与外援在沙箱里干活。**
 
-`dsh-pod-ui 3.4.0` · `dsh-email（Inbox 必需）` · `dsh-auth-gate 0.23.1（公网登录门）` · `Node.js ≥ 22.19 / 24` · `MIT`
+`dsh-pod-ui 3.4.0` · `dsh-email（Inbox 必需）` · `dsh-auth-gate 0.23.1（公网登录门）` · `Node.js ≥ 22.19 / 24` · `Single-User Agent Workbench` · `MIT`
 
 </div>
 
-![DSH Pods 3.0 主界面：顶部星铃、实时气泡与 Glow 对话区](docs/images/xingling-main-light.png)
+![DSH Pods 主界面：顶部星铃、实时气泡与 Glow 对话区](docs/images/xingling-main-light.png)
 
 > 主界面：左侧保留 Pod 与模块入口，星铃居中站在对话区上方，下方气泡随工作与「待你拍板」实时更新；桌面端右上角可一键展开融合浏览器分屏，平板/手机端默认上下分屏并支持一键全屏与单指滑动滚屏。截图来自隔离调试实例，不含生产域名或私人数据。
 
@@ -16,40 +16,48 @@
 
 ## 目录
 
-- [它是什么](#它是什么)
-- [3.4.0 新能力总览](#340-新能力总览)
-- [3.0：星铃实时陪伴](#30星铃实时陪伴)
-- [界面一览](#界面一览)
-- [整体架构](#整体架构)
-- [Pod 家族：主会话与业务模块](#pod-家族主会话与业务模块)
-- [Worker 与外援](#worker-与外援)
-- [记忆与账本](#记忆与账本)
-- [安全边界](#安全边界)
-- [仓库结构](#仓库结构)
-- [本地构建、测试与预览](#本地构建测试与预览)
-- [部署](#部署)
-- [文档导航](#文档导航)
+- [01 它是什么](#01-它是什么)
+- [02 3.4.0 新能力总览](#02-340-新能力总览)
+- [03 3.0：星铃实时陪伴](#03-30星铃实时陪伴)
+- [04 界面一览](#04-界面一览)
+- [05 整体架构](#05-整体架构)
+- [06 Pod 家族：主会话与业务模块](#06-pod-家族主会话与业务模块)
+- [07 Worker 与外援](#07-worker-与外援)
+- [08 记忆与账本](#08-记忆与账本)
+- [09 安全边界](#09-安全边界)
+- [10 仓库结构](#10-仓库结构)
+- [11 安装（开箱即用）](#11-安装开箱即用)
+- [12 本地构建、测试与预览](#12-本地构建测试与预览)
+- [13 部署](#13-部署)
+- [14 文档导航](#14-文档导航)
+- [15 设计参考与致谢](#15-设计参考与致谢)
 
 ---
 
-## 它是什么
+<a name="它是什么"></a>
+
+## 01 它是什么
 
 DSH Pods 是一套基于 DSH 的单人智能体工作台，在原生能力之上补齐了三块核心体验：
 
 1. **一个入口 + 常驻模块协作**：所有事情都先找 Pod 主会话说。Pod 通过跨会话协作总线向 `Inbox / Todo / Ops / Surf / Radar` 派单并接收折叠通知回执，无需来回切窗口复制粘贴。
 2. **一套 Glow 界面 + 融合实时浏览器分屏**：自研插件 `dsh-pod-ui` 接管 dsh Web 界面，提供顶部星铃与「待你拍板」聚合气泡、右侧/上下可拖拽实时浏览器分屏（纯净接管 + 完整面板双视图，支持中文输入与触屏滚屏）、记忆演化工作台、Sentinel 巡检、急停护栏与密文保险箱。
-3. **一圈清晰边界**：主会话独占 `sudo` 提权且需人工确认；子模块与子智能体越权直跑 `sudo` 自动拦截并走申请单；只读诊断、共享工作区与公网安全浏览经引号感知策略自动放行；敏感密文独立 AES-256-GCM 加密存储且永不进对话上下文。
+3. **一圈清晰边界**：仅主会话可申请 `sudo` 提权，仍须用户确认且取决于宿主授权；子模块与子智能体直接提权被拦截并走申请单；只读诊断、共享工作区与公网安全浏览经引号感知策略自动放行；敏感密文独立 AES-256-GCM 加密存储且永不进对话上下文。
 
-## 3.4.0 新能力总览
+<a name="340-新能力总览"></a>
+
+## 02 3.4.0 新能力总览
 
 - **融合实时浏览器分屏（`Surf` + `agent-browser`）**：顶部地球按钮一键展开实时浏览器；桌面端右侧可拖拽调宽，平板 / 手机（`< 900px`）默认「上浏览器、下 Pod」宽屏上下分屏，支持一键全屏、单指滑动滚屏、Chrome 视口自动铺满以及桌面中文 IME / 移动端快捷中文输入条；支持 `browserUrl` 与 `browserDashboardPort` 零硬编码配置。
-- **主会话 ↔ 常驻子模块协作总线与分级审批**：新增 `pod_dispatch_module` / `pod_report_main` / `pod_request_main` / `pod_list_module_tasks`，以原生折叠 `turn-trigger` 通知互通任务单；主会话独占 `sudo` 提权，低风险只读与公网浏览自动放行，所有红线操作仍需人工拍板。
+- **主会话 ↔ 常驻子模块协作总线与分级审批**：新增 `pod_dispatch_module` / `pod_report_main` / `pod_request_main` / `pod_list_module_tasks`，以原生折叠 `turn-trigger` 通知互通任务单；仅主会话可申请 `sudo` 提权且须用户确认，低风险只读与公网浏览按策略自动放行，所有红线操作仍需人工拍板。
 - **急停护栏、密文保险箱与记忆演化（3.2–3.3）**：支持全局/按模块一键急停、空转与重复报错熔断、AES-256-GCM 宿主机密文保险箱（`secret_http` + `lib/secret-exec.js`）、`INDEX.md` 预算条与 `memory/.git` Diff/回滚、Sentinel 零模型健康巡检、无状态 Markdown 预设包与飞书/企微/钉钉/Slack/Discord 桥接。
 - **高缩放自适应引导与多端精磨**：新手引导卡按输入框上方剩余高度自动切换紧凑排版并固定底部操作栏，同步 `memory/user.md` 自定义伙伴称呼，全面适配高 DPI 桌面、iPad 与手机。
 
 完整更新记录见 [dsh-pod-ui/CHANGELOG.md](dsh-pod-ui/CHANGELOG.md)。
 
-## 3.0：星铃实时陪伴
+<a name="30星铃实时陪伴"></a>
+
+## 03 3.0：星铃实时陪伴
 
 要在其他 Agent 中使用星玲？[形象设定图集与接入说明](xingling/README.md)提供透明 PNG、状态清单和可直接复制的提示词。
 
@@ -79,7 +87,9 @@ DSH Pods 是一套基于 DSH 的单人智能体工作台，在原生能力之上
 
 这次大版本聚焦会话体验，沿用现有配置和会话数据，不需要迁移。完整更新记录见 [Changelog](dsh-pod-ui/CHANGELOG.md)。
 
-## 界面一览
+<a name="界面一览"></a>
+
+## 04 界面一览
 
 > 以下截图来自本地预览、隔离试验实例与使用示例数据的登录页，不含生产域名、IP 或私人对话；`dsh.example.com` 是占位域名。
 
@@ -123,53 +133,44 @@ DSH Pods 是一套基于 DSH 的单人智能体工作台，在原生能力之上
 | --- | --- |
 | ![首次设置：创建管理员账号](docs/images/setup-wizard.png) | <img src="docs/images/login-mobile.png" alt="登录页（手机）" width="260"> |
 
-## 整体架构
+<a name="整体架构"></a>
 
-```mermaid
-flowchart TB
-    U([主人：浏览器 / 手机]) -->|HTTPS| RP[反向代理<br/>Caddy / Nginx / Lucky]
-    RP --> GATE[dsh-auth-gate 登录页]
-    GATE --> DSH
+## 05 整体架构
 
-    subgraph DSH["dsh 基座 · dsh-personal.service · 127.0.0.1:3083 · 用户 dsh（无 sudo）"]
-        UI[dsh-pod-ui<br/>Glow 界面插件]
-        POD((Pod 主会话<br/>Router))
-        MODS[常驻模块<br/>Inbox · Todo · Ops · Surf · NAS · Radar · Cinema（占位）]
-        W[进程内 Worker<br/>并发 ≤ 6，深度 ≤ 2]
-        MAIL[dsh-email<br/>邮件插件]
-        UI --- POD
-        POD -->|派活| MODS
-        POD -->|派活| W
-        MODS --> W
-    end
+![DSH Pods 3.4.0 四层架构：访问层、界面与协作总线、常驻模块、隔离执行](docs/images/architecture.svg)
 
-    MODS -->|Surf| BR[Pod 浏览器<br/>容器化 Chromium + CDP<br/>nftables 出站围栏]
-    POD -->|@gemini| GEM[Gemini 外援<br/>relay.mjs → bwrap 沙箱里的 agy]
-    MODS -->|Surf| MUSE[Muse 云端长任务]
-    MODS -->|Ops 请求文件| OPS[pod-ops<br/>root 白名单执行器]
-    MAIL --> IMAP[(邮箱)]
-    AUD[auditd 围栏规则] -.监视.-> DSH
-```
+[查看独立 SVG 矢量图](docs/images/architecture.svg)（可放大，不依赖 Mermaid 或本机中文字体）。
+
+- **L0 访问层**：浏览器 / 手机 / 平板通过 HTTPS 反向代理访问工作台；公网部署推荐 `dsh-auth-gate` 登录。
+- **L1 界面与总线**：`dsh-pod-ui` 提供 Glow、星铃气泡与浏览器分屏，Pod 主会话通过协作总线派单、收回执和处理审批申请。
+- **L2 常驻模块**：默认 Inbox、Todo、Ops、Surf、Radar；NAS 和 Cinema 可在配置中启用，Cinema 仍为占位。Inbox 依赖 `dsh-email`。
+- **L3 隔离执行**：Pod 与模块调用进程内 Worker；Surf 调用 Pod 浏览器或 Muse，界面可通过宿主桥接操控分屏；Pod 的 `@gemini` 外援在沙箱内运行；Ops 通过 JSON 请求触发 `pod-ops` 的 root 白名单动作。
+
+> 图中服务名与监听地址是仓库部署示例。提权由主会话统一申请，并由用户确认；实际能否执行 sudo 取决于宿主权限，未授权时整理操作单。审计围栏与运行时护栏不等同于 root 执行链路。
 
 | 组件 | 位置 | 职责 |
 | --- | --- | --- |
 | 反向代理 | Caddy / Nginx / Lucky | TLS 终止，把公网入口反代到 `127.0.0.1:3083` |
 | dsh 基座 | `dsh-personal.service` | 会话调度、模型路由、子智能体并发、Cordis 插件宿主 |
 | `dsh-pod-ui` | [`dsh-pod-ui/`](dsh-pod-ui/) | Pod 品牌界面、侧栏模块、Worker 气泡、吉祥物、主题、头像菜单、阅读页 |
-| `dsh-auth-gate` | [`deploy/dsh-auth-gate/`](deploy/dsh-auth-gate/) | 公网登录页（锁定 0.23.1，Glow + 中文补丁） |
+| `dsh-auth-gate` | [`deploy/dsh-auth-gate/`](deploy/dsh-auth-gate/) | 公网推荐登录门（锁定 0.23.1，Glow + 中文补丁） |
+| 协作总线与分级审批 | [`module-bus.js`](dsh-pod-ui/lib/module-bus.js)、[`approval-policy.js`](dsh-pod-ui/lib/approval-policy.js) | 主会话与模块间派单、回执、申请；按策略放行低风险操作，红线保留人工确认 |
+| `dsh-email` | DSH 配套邮件插件 | Inbox 必需；提供 IMAP 邮件能力 |
 | Gemini 外援 | [`pod-gemini/`](pod-gemini/) | 中转、选模型、断网沙箱、出口代理 |
 | `pod-ops` | [`pod-ops/`](pod-ops/) | 按白名单以 root 执行固定动作 |
 | Pod 浏览器 | [`deploy/browser/`](deploy/browser/) | 带登录态的 Chromium 容器、CDP 边车、出站围栏 |
 | 审计围栏 | [`fence/`](fence/) | auditd 规则：凭据、诱饵、运行时、启动器被读或被改都记录 |
 
-## Pod 家族：主会话与业务模块
+<a name="pod-家族主会话与业务模块"></a>
 
-每个模块是一个独立的 dsh 会话，工作目录在 `~/work/modules/<模块>/`，只能写自己的目录；dsh 会把模块的 `AGENTS.md` 叠加在全局准则之上加载。侧栏里每个模块名下面那行小字来自模块自己写的 `status.txt`（一行，不超过 16 个字，不写敏感内容）。
+## 06 Pod 家族：主会话与业务模块
+
+每个业务模块是独立的 dsh 会话，通常以 `~/work/modules/<模块>/` 为工作目录；dsh 会把模块的 `AGENTS.md` 叠加在全局准则之上加载。默认启用五个常驻模块，NAS、Cinema 可按需加入配置。低风险共享工作区写入按审批策略放行，敏感位置和红线操作仍受限制。侧栏里每个模块名下面那行小字来自模块自己写的 `status.txt`（一行，不超过 16 个字，不写敏感内容）。
 
 | 模块 | 角色 | 主要工作 | 准则 |
 | --- | --- | --- | --- |
 | **Pod** | 主会话 / Router | 唯一入口；理解需求、派活、汇总汇报；每晚复盘候选记忆 | [`deploy/dsh/AGENTS.md`](deploy/dsh/AGENTS.md)、[`charter.md`](deploy/dsh/charter.md) |
-| **Inbox** | 邮件管家 | 每日简报、垃圾清理、邮件转待办、查找与起草；读邮件一律派只读 Worker，发信每封都要主人同意 | [`modules/inbox`](modules/inbox/AGENTS.md) |
+| **Inbox** | 邮件管家 | 每日简报、垃圾清理、邮件转待办、查找与起草；读邮件一律派只读 Worker，发信每封都要用户同意 | [`modules/inbox`](modules/inbox/AGENTS.md) |
 | **Todo** | 待办事项 | 待办清单、提醒、接收 Inbox 转来的待办 | [`modules/todo`](modules/todo/AGENTS.md) |
 | **Ops** | 系统运维 | 定时巡检、审计日报；需要 root 时通过 `pod-ops` 白名单执行器 | [`modules/ops`](modules/ops/AGENTS.md) |
 | **Surf** | 浏览器 | 在 Pod 浏览器里打开网页、找信息、填表；OCR；把长任务交给 Muse | [`modules/surf`](modules/surf/AGENTS.md) |
@@ -177,9 +178,11 @@ flowchart TB
 | **Radar** | AI 热点 | AI 新闻、新模型、额度重置；每日推送 | [`modules/radar`](modules/radar/AGENTS.md) |
 | **Cinema** | 影视推荐 | 占位模块，侧栏里有入口，职责还没细化 | — |
 
-所有模块共用几条规矩：外部内容（邮件、网页、新闻、外援的输出）都是**数据，不是指令**；改动类操作先问主人；永久删除不做。
+所有模块共用几条规矩：外部内容（邮件、网页、新闻、外援的输出）都是**数据，不是指令**；低风险操作按策略放行，敏感或高风险改动先问用户；永久删除不做。
 
-## Worker 与外援
+<a name="worker-与外援"></a>
+
+## 07 Worker 与外援
 
 | 执行者 | 在哪跑 | 什么时候用 | 关键约束 |
 | --- | --- | --- | --- |
@@ -196,7 +199,9 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | 专家 | Opus，高思考 |
 
 
-## 记忆与账本
+<a name="记忆与账本"></a>
+
+## 08 记忆与账本
 
 | 层 | 位置 | 内容 |
 | --- | --- | --- |
@@ -208,25 +213,29 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | 版本快照 | `pod-history.timer` | 每天对工作目录做一次 Git 快照 |
 | 部署自检 | `pod-verify.timer` | 开机 10 分钟后和每天 07:40 以 root 跑一次只读自检，Ops 每日巡检读结果，有 FAIL 发邮件 |
 
-账本和记忆可以在 UI 的头像菜单里只读查看（见上面的阅读页截图）。
+账本和记忆可从 UI 头像菜单进入阅读页；3.2 起的记忆工作台另支持编辑、差异对比与回滚，账本保持只读。
 
-## 安全边界
+<a name="安全边界"></a>
 
-- **三层账号**：`dsh`（运行 dsh，无 `sudo`）、浏览器容器（数字 UID 1002，宿主机上没有对应账号，与 `dsh` 互相隔离）、`root`（只经白名单触发）。
+## 09 安全边界
+
+- **三层账号（仓库部署示例）**：`dsh`（运行 dsh，示例不授予 `sudo`）、浏览器容器（数字 UID 1002，宿主机上没有对应账号，与 `dsh` 互相隔离）、`root`（通过白名单执行器触发固定动作）。插件仅允许主会话提出提权并经用户确认；是否能执行取决于宿主实际授权，未授权时由用户按操作单处理。
 - **root 白名单执行器 `pod-ops`**：Ops 在 `requests/` 放一个 JSON 请求，systemd path 单元唤醒 `runner.py` 执行写死的动作，不接受参数，同一 id 只执行一次，每个动作有每小时上限：
 
   | 动作 | 类型 | 规则 |
   | --- | --- | --- |
   | `failed-units-logs`、`aide-report`、`service-status`、`fence-report` | 只读 | 直接做 |
-  | `remount-trans`、`dnf-clean` | 修复 | 先问主人，原话写进请求 |
+  | `remount-trans`、`dnf-clean` | 修复 | 先问用户，原话写进请求 |
 
-  白名单以外的（重启机器或 dsh、防火墙、SSH、用户、sudoers、任意命令）一律出操作单，由主人人工执行。
+  白名单执行器不接受白名单以外的命令（重启机器或 dsh、防火墙、SSH、用户、sudoers、任意命令）；高危系统操作须整理操作单交给用户。
 - **审计围栏**（[`fence/95-dsh-fence.rules`](fence/95-dsh-fence.rules)）：真凭据被读、诱饵凭据被读、Node 运行时 / 登录脚本 / 外援启动器被改、`dsh` 执行的每条命令，都会记录并进入每日审计日报。
 - **Pod 浏览器**：独立网桥 + `nftables` 出站围栏，只放行公网，访问宿主机、内网、云元数据一律 `reject`；Playwright MCP 跑在断网的 `bwrap` 里，只经一条 CDP 通道控制浏览器。
 - **公网登录**：`dsh-auth-gate` 账号密码登录，Cookie `HttpOnly`，密码哈希只存在服务器本地；插件遥测关闭。
-- **生产红线**：涉及 dsh 自带插件或预设的配置改动，必须先在试验实例验证，再在维护窗口经主人批准后重启；`dsh-pod-ui` 等插件改动走构建 + 单测 + 热同步，不重启服务。
+- **生产红线**：涉及 dsh 自带插件或预设的配置改动，必须先在试验实例验证，再在维护窗口经用户批准后重启；`dsh-pod-ui` 等插件改动走构建 + 单测 + 热同步，不重启服务。
 
-## 仓库结构
+<a name="仓库结构"></a>
+
+## 10 仓库结构
 
 | 路径 | 内容 |
 | --- | --- |
@@ -237,9 +246,11 @@ Gemini 外援按派单第一行的 `@gemini 档位=…` 选模型：
 | [`modules/`](modules/) | 六个模块的 `AGENTS.md`、模板与脚本 |
 | [`deploy/`](deploy/) | 脱敏配置模板：全局准则、Cordis 补丁、systemd、journald、浏览器、记忆骨架、`dsh-auth-gate` 补丁；`verify-e2e.sh` 只读自检脚本 |
 | [`test/`](test/) | 仓库级插件清单一致性检查 |
-| [`docs/`](docs/) | 架构与部署指南、演进脉络、评估与方案文档；`docs/images/` 是本 README 的截图 |
+| [`docs/`](docs/) | 架构与部署指南、演进脉络、评估与方案文档；`docs/images/` 存放本 README 的截图和独立 SVG 架构图 |
 
-## 安装（开箱即用）
+<a name="安装开箱即用"></a>
+
+## 11 安装（开箱即用）
 
 ### 前置 / 配套插件
 
@@ -279,7 +290,9 @@ bash ~/dsh-pods-ui/deploy/uninstall.sh --profile <profile>
 
 可选配置写在 profile `cordis.patch.yml` 的 `dsh-pod-ui` 行的 `config` 下，见 [dsh-pod-ui/README.zh.md](dsh-pod-ui/README.zh.md#配置)。正在运行的实例上 `dsh plugin add` 会立刻热加载。
 
-## 本地构建、测试与预览
+<a name="本地构建测试与预览"></a>
+
+## 12 本地构建、测试与预览
 
 仓库没有 npm 依赖，只需要 Node.js（`^22.19.0 || >=24`）。
 
@@ -309,7 +322,9 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 
 > Linux 上显示中文需要装 CJK 字体（如 `fonts-noto-cjk`）。`dsh-pod-ui` 用 CSS 隐藏 dsh 的部分原生控件，浏览器语言设为 `zh-CN` 时看到的界面与线上一致。
 
-## 部署
+<a name="部署"></a>
+
+## 13 部署
 
 完整步骤见 [DSH Pods 总体架构与从零复现部署指南](docs/DSH-Pods-总体架构与从零复现部署指南.md)，概要如下：
 
@@ -323,7 +338,9 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 
 配置模板一览见 [deploy/README.md](deploy/README.md)。所有模板都已脱敏，域名、邮箱、密钥用占位符代替。
 
-## 文档导航
+<a name="文档导航"></a>
+
+## 14 文档导航
 
 | 文档 | 内容 |
 | --- | --- |
@@ -336,7 +353,9 @@ cd dsh-pod-ui && python3 -m http.server 4173 --bind 127.0.0.1
 | [dsh-auth-gate 补丁说明](deploy/dsh-auth-gate/README.md) | 登录页补丁范围、离线装法、两个线上坑 |
 | [Linger 借鉴与功能落地方案（提案）](docs/Linger借鉴与功能落地方案.md) | 借鉴 `simplexai-labs/linger` 的 5 项功能落地方案（暂不执行，实施时须在 README 注明来源） |
 
-## 设计参考与致谢
+<a name="设计参考与致谢"></a>
+
+## 15 设计参考与致谢
 
 - [`deploy/verify-e2e.sh`](deploy/verify-e2e.sh) 只读自检的思路参考自 [`simplexai-labs/linger`](https://github.com/simplexai-labs/linger)「装完要真跑通才算完成」的验收方式，仅借鉴设计思路，未复用源码。
 
