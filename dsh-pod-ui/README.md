@@ -2,17 +2,17 @@
 
 Single-entry Glow frosted-glass workbench UI for [DeepSeek Harness (dsh)](https://github.com/deepseek-ai): main Pod session + five built-in sidebar modules, Xingling live task companion, automatic file-based memory & reply-style bootstrap, and guided first-run onboarding.
 
-## 3.3.0: Pause & Subagent Guardrails, Waiting-for-You Inbox & AES-256-GCM Secret Vault
+## 3.4.0: Fused Live Browser Split-Pane, Main-Module Bus & Multi-Device Polish
 
 ![Xingling live companion in light Glow theme](./assets/screenshots/xingling-main-light.png)
 
 ![Dark Glow theme](./assets/screenshots/xingling-main-dark.png)
 
-- **Global / Per-Module Pause & Subagent Guardrails**: pause any module or the entire Pod in one click (immediately interrupting active subagents via `interruptByParent`, preserving memory & sessions), plus configurable stall/loop circuit breakers, parent-decides-non-redline delegation, untrusted-input demotion, and coalesced wakes (synced to `.pod-runtime-policy.json`).
-- **Cross-Module "Waiting for You" Merged into Xingling's Status Pill**: aggregates blocked session approvals (`pendingInteraction`), Muse approval tasks, pending Secret Vault requests, and global pause status directly inside Xingling's existing status pill & dropdown menu with 1-click navigation (no extra sidebar block).
-- **Host Secret Vault & Proxy Injection (`secret_http` + `lib/secret-exec.js`)**: store API keys & tokens encrypted at rest (`AES-256-GCM`, `0600` outside `workDir`) via dedicated masked input cards so secrets never enter chat or LLM context; supports version rotation, immediate revocation, public HTTPS + `allowedHosts` pinning, and automatic response/stdout scrubbing.
-- **Memory Evolution Workbench, Zero-LLM Sentinel, Stateless Presets & External IM Bridge**: `INDEX.md` budget gauge + archive, `0600` secret-redacting editor, `memory/.git` diff & rollback, zero-LLM health scanner, portable single-file Markdown preset packs (all imported routines forced paused), and Feishu/WeCom/DingTalk/Slack/Discord webhook bridge.
-- **Out-of-the-box setup & Xingling companion**: automatic idempotent bootstrap of `~/.dsh/AGENTS.md`, `~/work/memory/*`, and 5 built-in modules (`Inbox`, `Todo`, `Ops`, `Surf`, `Radar`), plus guided onboarding and 6 live Xingling poses.
+- **Fused Live Browser Split-Pane (Pure Takeover + Full Dashboard)**: open a live browser directly beside your Pod conversation—draggable right split-pane on desktop, top-browser / bottom-chat stacked split-pane on tablets & mobile (`< 900px`) with 1-click fullscreen toggle and native single-finger touch scrolling. Automatically syncs Chrome viewport size to the pane, with desktop IME proxy + mobile Chinese text bar (`inserttext`) for seamless logins, QR codes, and browsing via `Surf` + `agent-browser`.
+- **Main ↔ Permanent Module Collaboration Bus & Tiered Approval**: dispatch tasks and receive structured receipts across `Inbox / Todo / Ops / Surf / Radar` via native collapsed `turn-trigger` notices (`pod_dispatch_module`, `pod_report_main`, `pod_request_main`, `pod_list_module_tasks`). Enforces main-session-only `sudo` elevation while quote-aware policy auto-approves safe read-only diagnostics, workspace writes, and public browsing (keeping all redline actions under manual confirmation).
+- **Pause Control, Subagent Guardrails, Waiting-for-You Inbox & Secret Vault**: 1-click global/per-module pause, stall/loop circuit breakers, cross-module approvals merged into Xingling's status pill, and AES-256-GCM host secret vault (`0600`, `secret_http` + `lib/secret-exec.js`).
+- **Memory Evolution Workbench, Zero-LLM Sentinel, Stateless Presets & External IM Bridge**: `INDEX.md` budget gauge + archive, `0600` secret-redacting editor, `memory/.git` diff & rollback, zero-LLM health scanner, portable single-file Markdown preset packs, and Feishu/WeCom/DingTalk/Slack/Discord webhook bridge.
+- **Out-of-the-Box Bootstrap & Responsive Polish**: automatic idempotent seeding of `~/.dsh/AGENTS.md`, `~/work/memory/*`, and 5 built-in modules, height-adaptive onboarding cards with pinned action bars (no clipping on high-DPI displays), synced custom companion names, and crisp mobile header controls.
 
 See [CHANGELOG.md](./CHANGELOG.md) for full release notes.
 
@@ -52,6 +52,8 @@ Under the `dsh-pod-ui` entry in your profile's `cordis.patch.yml`:
 | `modules` | Five built-in modules | Array of built-in names (`"Inbox"`, `"Todo"`, `"Ops"`, `"Surf"`, `"Radar"`, optional `"NAS"` / `"Cinema"`) or `{ name, desc?, dir? }` objects |
 | `externalBoards` | `false` | `true` or `{ gemini, muse }` to enable external helper status boards |
 | `autoSeed` | `true` | Automatically seed missing memory, ledger, reply-style, and module template files on startup (`false` to disable) |
+| `browserUrl` | `""` | Optional HTTPS URL of your `agent-browser` live dashboard (e.g. `https://surf.example.com`); can also be set from the UI |
+| `browserDashboardPort` | `4848` | Optional local `agent-browser dashboard` port used by the host bridge for status discovery and safe navigation/viewport/text input |
 
 ## Uninstall
 

@@ -43,8 +43,8 @@
         "zh": "DSH Pods 界面"
       },
       "description": {
-        "en": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness with Xingling companion, Git memory evolution, Sentinel health scanner, Pause & Subagent Guardrails, Waiting-for-You inbox, AES-256-GCM Secret Vault, stateless presets, and external IM bridge.",
-        "zh": "DSH Pods 唯一入口磨砂玻璃工作台：星铃实时陪伴、记忆预算条与 Git 演化回滚、Sentinel 零模型巡检、全局/模块急停与子智能体护栏、待你拍板聚合栏、AES-256-GCM 密文保险箱、无状态预设包与外部 IM 桥接。"
+        "en": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness with fused live browser split-pane, main-to-module bus & tiered approvals, Xingling companion, Git memory evolution, Sentinel scanner, Pause & Subagent Guardrails, AES-256-GCM Secret Vault, stateless presets, and external IM bridge.",
+        "zh": "DSH Pods 唯一入口磨砂玻璃工作台：融合实时浏览器分屏、主会话↔子模块协作总线与分级审批、星铃实时陪伴、记忆演化回滚、Sentinel 零模型巡检、急停护栏、AES-256-GCM 密文保险箱、无状态预设包与外部 IM 桥接。"
       },
       "icon": "https://raw.githubusercontent.com/doublesking/dsh-pods-ui/main/dsh-pod-ui/icon.svg",
       "author": "doublesking",
@@ -72,8 +72,8 @@
       },
       "versions": [
         {
-          "version": "3.3.0",
-          "publishTimestamp": 1798495200,
+          "version": "3.4.0",
+          "publishTimestamp": 1798816800,
           "source": {
             "type": "npm"
           },

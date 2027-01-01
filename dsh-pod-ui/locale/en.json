@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DSH Pods UI",
-    "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness: main Pod session, sidebar modules, Xingling live task companion, single-line composer, and Worker status bubbles.",
+    "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness: main-to-module bus, fused live browser split-pane, Xingling companion, Git memory workbench, pause guardrails, and encrypted secret vault.",
     "detail": "README.md"
   }
 }

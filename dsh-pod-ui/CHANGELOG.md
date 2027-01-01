@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.4.0
+
+- **融合实时浏览器分屏（`Surf` + `agent-browser` 双视图）**：
+  - 顶部栏新增融合浏览器入口按钮（带活跃会话青色呼吸灯），采用独立常驻 React 根节点挂载，彻底避免跨断点白屏与事件冒泡误切会话。
+  - **桌面端**支持右侧可拖拽分屏（60fps `rAF` 零延迟、五重防粘死兜底、保留左侧最小安全宽度）与一键扩宽；**平板 / 手机端（`< 900px`）**默认采用「上浏览器、下对话区」宽屏上下分屏，支持底边拖拽调高、一键浏览器全屏与单指滑动滚屏/轻点交互。
+  - 内置 **纯净接管**（直连 WebSocket 实时画面、按舞台宽高自动重排 Chrome 视口、`agent-browser keyboard inserttext` 桌面原生中文输入法代理 + 移动端「输文字」中文输入条、前进/后退/刷新/地址栏/关闭）与 **完整面板** 双视图一键切换。
+  - 新增 `GET /api/dsh-pod-ui/browser/status` 与 `POST /api/dsh-pod-ui/browser/exec` 宿主安全桥接（`lib/browser-bridge.js`，严格白名单 + 防 SSRF 校验）及可选配置项 `browserUrl` / `browserDashboardPort`（零硬编码，支持界面内覆盖）。
+- **主会话 ↔ 常驻子模块协作总线与分级自动审批**：
+  - 新增 4 个原生跨会话工具：`pod_dispatch_module`、`pod_report_main`、`pod_request_main`、`pod_list_module_tasks`（`lib/module-bus.js`，任务台账 `0600` 落盘于 `workDir/.pod-tasks/tasks.json`），通过 DSH 原生 `turn-trigger` 折叠通知递送，不再刷屏大号用户气泡。
+  - 确立主会话独占 `sudo`/root 提权边界：子模块与子智能体直跑 `sudo` 在 `tools/pre-execute` 被拦截并引导走 `pod_request_main`，主会话执行提权仍需人工确认。
+  - 升级低风险自动放行策略（`lib/approval-policy.js`）：为常驻子模块注册共享 `workDir` 可写权限，引入引号感知的 shell 校验，自动放行只读诊断、安全公网 `agent-browser` 浏览与工作区非敏感日志写入，红线操作（`sudo`、邮件写操作、删除/破坏性命令、内网 SSRF、敏感凭据等）一律保持人工审批。
+- **新手引导与多端 UI 精磨**：
+  - 重排新手引导卡（外置星铃立绘紧贴顶沿、消除入场闪动），按输入框上方实际剩余高度自动切换紧凑排版并固定底部操作栏，彻底解决高 DPI 缩放或矮屏下的按钮截断问题。
+  - 初始消息流从星铃与渐变遮罩下方起排，滚动经过顶部时柔和淡出；自动同步 `memory/user.md` 自定义伙伴称呼到星铃气泡；隐藏与整体视觉不搭的「已编辑文件」差异卡；修复移动端头部按钮被顶部遮罩模糊的问题并优化多设备屏幕断点。
+
 ## 3.3.0
 
 - **调度急停与子智能体运行时护栏**：

@@ -1,7 +1,7 @@
 {
   "name": "dsh-pod-ui",
-  "version": "3.3.0",
-  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): Xingling companion, Git memory evolution, Sentinel health scanner, Pause & Subagent Guardrails, AES-256-GCM Secret Vault, stateless preset packs, and external IM bridge",
+  "version": "3.4.0",
+  "description": "Single-entry Glow frosted-glass workbench UI for DeepSeek Harness (dsh): fused live browser split-pane, main-to-module bus & tiered approvals, Xingling companion, Git memory evolution, Sentinel scanner, Pause & Subagent Guardrails, and AES-256-GCM Secret Vault",
   "icon": "./icon.svg",
   "type": "module",
   "main": "lib/index.js",
