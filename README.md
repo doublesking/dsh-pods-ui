@@ -139,7 +139,7 @@ DSH Pods 是一套基于 DSH 的单人智能体工作台，在原生能力之上
 
 ![DSH Pods 3.4.0 四层架构：访问层、界面与协作总线、常驻模块、隔离执行](docs/images/architecture.svg)
 
-[查看独立 SVG 矢量图](docs/images/architecture.svg)（可放大，不依赖 Mermaid 或本机中文字体）。
+[查看独立 SVG 矢量图](docs/images/architecture.svg)（可放大，不依赖 Mermaid 渲染）。
 
 - **L0 访问层**：浏览器 / 手机 / 平板通过 HTTPS 反向代理访问工作台；公网部署推荐 `dsh-auth-gate` 登录。
 - **L1 界面与总线**：`dsh-pod-ui` 提供 Glow、星铃气泡与浏览器分屏，Pod 主会话通过协作总线派单、收回执和处理审批申请。
